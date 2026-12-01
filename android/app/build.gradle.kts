@@ -75,7 +75,9 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.14"
-        buildPython("/opt/homebrew/bin/python3.14")
+        val py314 = listOf("/opt/homebrew/bin/python3.14", "/usr/local/bin/python3.14")
+            .firstOrNull { File(it).exists() } ?: "python3.14"
+        buildPython(py314)
         pyc {
             src = false
         }

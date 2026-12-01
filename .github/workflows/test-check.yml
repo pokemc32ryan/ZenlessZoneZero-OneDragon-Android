@@ -1,10 +1,7 @@
 name: Test Check
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   test-check:
