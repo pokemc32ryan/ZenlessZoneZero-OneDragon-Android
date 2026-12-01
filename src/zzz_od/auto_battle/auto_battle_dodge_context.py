@@ -87,6 +87,8 @@ class AudioRecorder:
         if sys.platform == 'darwin':
             self._record_loop_macos()
             return
+        if sys.platform == 'android' or hasattr(sys, 'getandroidapilevel'):
+            return
 
         # 这个在全局导入的话 会导致QT的选择文件无法使用
         import soundcard as sc

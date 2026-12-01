@@ -1,0 +1,34 @@
+package com.zzz.onedragon
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+
+object AssetExtractor {
+    fun ensureExtracted(context: Context): File {
+        val workDir = File(context.filesDir, "onedragon")
+        val stamp = File(workDir, ".version_${BuildConfig.VERSION_CODE}")
+        if (stamp.exists() && File(workDir, "assets").exists() && File(workDir, "config").exists()) {
+            return workDir
+        }
+        workDir.mkdirs()
+        copyAssetDir(context, "onedragon", workDir)
+        stamp.createNewFile()
+        return workDir
+    }
+
+    private fun copyAssetDir(context: Context, assetPath: String, targetDir: File) {
+        val children = context.assets.list(assetPath) ?: return
+        if (children.isEmpty()) {
+            targetDir.parentFile?.mkdirs()
+            context.assets.open(assetPath).use { inp ->
+                FileOutputStream(targetDir).use { out -> inp.copyTo(out) }
+            }
+            return
+        }
+        targetDir.mkdirs()
+        for (child in children) {
+            copyAssetDir(context, "$assetPath/$child", File(targetDir, child))
+        }
+    }
+}

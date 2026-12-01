@@ -117,7 +117,19 @@ class ZContext(OneDragonContext):
         controller.sync_game_config(self.game_config)
 
     def init_controller(self) -> None:
+        import os
+        import sys
         from one_dragon.base.config.game_account_config import GamePlatformEnum
+        if sys.platform == 'android' or hasattr(sys, 'getandroidapilevel') or os.environ.get('ZZZ_ANDROID_SOCKET') == '1':
+            if self.controller is not None:
+                self.controller.cleanup_after_app_shutdown()
+            from zzz_od.controller.zzz_android_socket_controller import AndroidSocketController
+            self.controller = AndroidSocketController(
+                game_config=self.game_config,
+                standard_width=self.project_config.screen_standard_width,
+                standard_height=self.project_config.screen_standard_height,
+            )
+            return
         if self.game_account_config.platform == GamePlatformEnum.PC.value.value:
             if self.controller is not None:
                 self.controller.cleanup_after_app_shutdown()
