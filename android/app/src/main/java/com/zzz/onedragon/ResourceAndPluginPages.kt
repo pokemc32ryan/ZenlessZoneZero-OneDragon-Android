@@ -207,8 +207,16 @@ fun ResourceManagementPage(
                         Box(modifier = Modifier.weight(1f)) {
                             OutlinedButton(
                                 modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 onClick = { expanded = true }
-                            ) { Text("版本: $cur", maxLines = 1) }
+                            ) {
+                                Text(
+                                    text = "版本：$cur",
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    maxLines = 2
+                                )
+                            }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 for (i in 0 until opts.length()) {
                                     val optVal = opts.getString(i)
