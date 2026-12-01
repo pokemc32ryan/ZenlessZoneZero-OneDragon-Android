@@ -5,6 +5,7 @@ local.properties
 .idea/
 build/
 app/build/
+app/.cxx/
 device-service/build/
 app/src/main/assets/onedragon/
 captures/
