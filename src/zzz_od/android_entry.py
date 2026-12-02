@@ -530,6 +530,21 @@ def _get_field_choices(ctx, app_id: str, key: str, work_dir: str) -> list[str]:
         return ['A及以下', 'S及以下']
     if key in ('auto_battle', 'auto_battle_config'):
         return _list_auto_battle_names(work_dir)
+    if key == 'dodge_config':
+        dodge_dir = os.path.join(work_dir, 'config', 'dodge')
+        if os.path.isdir(dodge_dir):
+            return [os.path.splitext(fn)[0] for fn in sorted(os.listdir(dodge_dir)) if fn.endswith(('.yml', '.yaml'))]
+        return []
+    if key == 'transport_point' and app_id == 'coffee':
+        from zzz_od.application.coffee.coffee_config import CoffeeTransportPoint
+        return [e.value.value for e in CoffeeTransportPoint]
+    if key == 'transport_point' and app_id == 'random_play':
+        from zzz_od.application.random_play.random_play_config import RandomPlayTransportPoint
+        return [e.value.value for e in RandomPlayTransportPoint]
+    if key in ('agent_name_1', 'agent_name_2') and app_id == 'random_play':
+        from zzz_od.application.random_play.random_play_config import RANDOM_AGENT_NAME
+        from zzz_od.game_data.agent import AgentEnum
+        return [RANDOM_AGENT_NAME] + [a.value.agent_name for a in AgentEnum]
     if key == 'mission_name' and app_id == 'lost_void':
         return [m.value if hasattr(m, 'value') else str(m) for m in ctx.compendium_service.get_lost_void_mission_name_list()]
     if key == 'extra_task' and app_id == 'lost_void':
@@ -543,9 +558,19 @@ def _get_field_choices(ctx, app_id: str, key: str, work_dir: str) -> list[str]:
     if key == 'extra_task' and app_id == 'withered_domain':
         from zzz_od.application.hollow_zero.withered_domain.withered_domain_config import HollowZeroExtraTask
         return [e.value.value for e in HollowZeroExtraTask]
+    if key == 'extra_exit' and app_id == 'withered_domain':
+        from zzz_od.application.hollow_zero.withered_domain.withered_domain_config import HollowZeroExtraExitEnum
+        return [e.value.value for e in HollowZeroExtraExitEnum]
     if key == 'challenge_config' and app_id == 'withered_domain':
         from zzz_od.application.hollow_zero.withered_domain.hollow_zero_challenge_config import get_all_hollow_zero_challenge_config
         return [c.module_name for c in get_all_hollow_zero_challenge_config()]
+    if app_id == 'suibian_temple':
+        if key == 'adventure_duration':
+            from zzz_od.application.suibian_temple.operations.suibian_temple_adventure_dispatch import SuibianTempleAdventureDispatchDuration
+            return [e.name for e in SuibianTempleAdventureDispatchDuration]
+        if key.startswith('adventure_mission_'):
+            from zzz_od.application.suibian_temple.suibian_temple_config import SuibianTempleAdventureMission
+            return [e.name for e in SuibianTempleAdventureMission]
     return []
 
 
