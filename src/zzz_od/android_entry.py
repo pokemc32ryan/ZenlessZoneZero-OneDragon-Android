@@ -574,6 +574,86 @@ def _get_field_choices(ctx, app_id: str, key: str, work_dir: str) -> list[str]:
     return []
 
 
+_FIELD_LABELS = {
+    'mission_name': '挑戰副本',
+    'extra_task': '刷取目標',
+    'extra_exit': '額外退出條件',
+    'challenge_config': '挑戰配置',
+    'daily_plan_times': '每天進入次數',
+    'weekly_plan_times': '每週進入次數',
+    'auto_battle': '自動戰鬥配置',
+    'auto_battle_config': '自動戰鬥配置',
+    'auto_battle_switch': '自動戰鬥切換',
+    'dodge_config': '閃避配置',
+    'dodge_switch': '閃避開關',
+    'dialog_option': '對話選項偏好',
+    'dialog_click_interval': '對話點擊間隔 (秒)',
+    'pause_in_background': '切背景暫停',
+    'sleep_after_empty_screen': '黑屏等待時間 (秒)',
+    'story_mode': '劇情模式',
+    'transport_point': '傳送點',
+    'run_charge_plan_afterwards': '完成後執行體力刷本',
+    'agent_name_1': '宣傳代理人 1',
+    'agent_name_2': '宣傳代理人 2',
+    'selected_sign': '簽到項目',
+    'dismantle_level': '拆解等級',
+    'dismantle_abandon': '拆解已棄置驅動盤',
+    'loop': '循環執行',
+    'weekly_challenge_start_weekday': '每週挑戰起始星期',
+    'is_agent_plan': '代理人養成模式',
+    'estimated_charge_power': '預估電量',
+    'daily_reset_plan_times': '每日重置計畫次數',
+    'last_daily_reset_dt': '上次每日重置日期',
+    'skip_plan': '跳過體力計畫',
+    'double_reward': '雙倍獎勵',
+    'restore_charge': '恢復電量方式',
+    'uid': '帳號 UID',
+    'predefined_team_idx': '預編隊伍編號',
+    'exp_grind_mode': '經驗刷取模式',
+    'critical_max_node_idx': '劇變節點最大關卡',
+    'route_list': '鋤大地路線清單',
+    'ui_disappear_action': '介面消失處理',
+    'ui_disappear_seconds': '介面消失等待 (秒)',
+    'route_retry_times': '路線重試次數',
+    'route_retry_action': '路線重試處理',
+    'daily_loop_count': '每日循環次數',
+    'loop_interval_seconds': '循環間隔 (秒)',
+    'yum_cha_sin': '飲茶仙自動執行',
+    'yum_cha_sin_period_refresh': '飲茶仙定期採辦刷新',
+    'adventure_duration': '遊歷時長',
+    'adventure_mission_1': '遊歷任務 1',
+    'adventure_mission_2': '遊歷任務 2',
+    'adventure_mission_3': '遊歷任務 3',
+    'adventure_mission_4': '遊歷任務 4',
+    'craft_drag_times': '製造拖曳次數',
+    'good_goods_purchase_enabled': '好物鋪自動購買',
+    'boo_box_purchase_enabled': '邦布盲盒自動購買',
+    'boo_box_adventure_price': '邦布盲盒遊歷價格上限',
+    'boo_box_craft_price': '邦布盲盒製造價格上限',
+    'boo_box_sell_price': '邦布盲盒出售價格下限',
+    'pawnshop_omnicoin_enabled': '當鋪萬能幣兌換',
+    'pawnshop_crest_enabled': '當鋪徽章兌換',
+    'pawnshop_crest_unlimited_denny_enabled': '當鋪無限丁尼兌換',
+    'auto_manage_enabled': '自動託管開關',
+    'operation_template': '操作範本',
+    'repeat_enabled': '重複執行',
+    'frequency_second': '截圖頻率 (秒)',
+    'length_second': '錄製時長 (秒)',
+    'key_save': '儲存截圖按鍵',
+    'dodge_detect': '閃避偵測',
+    'screenshot_before_key': '按鍵前截圖',
+    'mini_map_angle_detect': '小地圖朝向偵測',
+    'turn_dx': '視角轉向靈敏度 (turn_dx)',
+    'key_normal_attack': '普通攻擊按鍵',
+    'key_dodge': '閃避按鍵',
+    'key_special_attack': '特殊技按鍵',
+    'key_ultimate': '終結技按鍵',
+    'key_switch_next': '切換下一位角色按鍵',
+    'key_switch_prev': '切換上一位角色按鍵',
+    'key_interact': '互動按鍵',
+}
+
+
 def get_app_settings(work_dir: str, app_id: str) -> str:
     ctx = init_context(work_dir)
     factories = {f.app_id: f for f in _get_factories(ctx)}
@@ -601,6 +681,7 @@ def get_app_settings(work_dir: str, app_id: str) -> str:
                 continue
             fields_out.append({
                 'key': name,
+                'label': _FIELD_LABELS.get(name, name),
                 'type': ftype,
                 'value': val,
                 'choices': _get_field_choices(ctx, app_id, name, work_dir),
@@ -776,7 +857,7 @@ def get_game_settings(work_dir: str) -> str:
         ('key_switch_prev', gc.key_switch_prev),
         ('key_interact', gc.key_interact),
     ]
-    return json.dumps([{'key': k, 'value': v, 'type': 'float' if isinstance(v, float) else 'str'} for k, v in keys], ensure_ascii=False)
+    return json.dumps([{'key': k, 'label': _FIELD_LABELS.get(k, k), 'value': v, 'type': 'float' if isinstance(v, float) else 'str'} for k, v in keys], ensure_ascii=False)
 
 
 def update_game_setting(work_dir: str, key: str, value_json: str) -> str:

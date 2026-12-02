@@ -812,10 +812,12 @@ private fun CommissionAssistantTab(
                 for (i in 0 until arr.length()) {
                     val f = arr.getJSONObject(i)
                     val key = f.getString("key")
+                    val label = f.optString("label", key)
                     val type = f.getString("type")
                     val choices = f.optJSONArray("choices") ?: JSONArray()
                     FieldEditorRow(
                         key = key,
+                        label = label,
                         type = type,
                         value = f.get("value"),
                         choices = choices,
@@ -1090,10 +1092,12 @@ private fun SettingsAndLogsTab(
                             for (i in 0 until gameSettings.length()) {
                                 val gs = gameSettings.getJSONObject(i)
                                 val k = gs.getString("key")
+                                val lbl = gs.optString("label", k)
                                 val t = gs.getString("type")
                                 key(k) {
                                     FieldEditorRow(
                                         key = k,
+                                        label = lbl,
                                         type = t,
                                         value = gs.get("value"),
                                         choices = JSONArray(),

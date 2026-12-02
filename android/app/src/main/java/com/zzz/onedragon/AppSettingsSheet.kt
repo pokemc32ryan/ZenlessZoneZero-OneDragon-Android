@@ -105,10 +105,12 @@ fun AppSettingsDialog(
                             for (i in 0 until fields.length()) {
                                 val f = fields.getJSONObject(i)
                                 val key = f.getString("key")
+                                val label = f.optString("label", key)
                                 val type = f.getString("type")
                                 val choices = f.optJSONArray("choices") ?: JSONArray()
                                 FieldEditorRow(
                                     key = key,
+                                    label = label,
                                     type = type,
                                     value = f.get("value"),
                                     choices = choices,
@@ -206,6 +208,7 @@ fun AppSettingsDialog(
 @Composable
 internal fun FieldEditorRow(
     key: String,
+    label: String = key,
     type: String,
     value: Any,
     choices: JSONArray,
@@ -221,7 +224,7 @@ internal fun FieldEditorRow(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(key, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Switch(
                             checked = checked,
                             onCheckedChange = { onSave(if (it) "true" else "false") }
@@ -229,7 +232,7 @@ internal fun FieldEditorRow(
                     }
                 }
                 else -> {
-                    Text(key, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     if (choices.length() > 0) {
                         var expanded by remember { mutableStateOf(false) }
                         val list = buildList {
