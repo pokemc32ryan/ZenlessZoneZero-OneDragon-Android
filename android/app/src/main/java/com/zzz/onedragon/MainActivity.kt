@@ -39,13 +39,15 @@ data class OneDragonAppItem(
     val appId: String,
     val appName: String,
     val enabled: Boolean,
-    val runStatus: Int = 0
+    val runStatus: Int = 0,
+    val hasSettings: Boolean = false
 )
 
 data class SingleAppItem(
     val appId: String,
     val appName: String,
-    val defaultGroup: Boolean
+    val defaultGroup: Boolean,
+    val hasSettings: Boolean = false
 )
 
 data class InstanceItem(
@@ -108,7 +110,7 @@ fun OneDragonMainApp(activity: ComponentActivity, autoSelfTest: Boolean = false)
         val odList = buildList {
             for (i in 0 until odJson.length()) {
                 val o = odJson.getJSONObject(i)
-                add(OneDragonAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("enabled"), o.optInt("run_status", 0)))
+                add(OneDragonAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("enabled"), o.optInt("run_status", 0), o.optBoolean("has_settings", false)))
             }
         }
 
@@ -117,14 +119,14 @@ fun OneDragonMainApp(activity: ComponentActivity, autoSelfTest: Boolean = false)
         val stList = buildList {
             for (i in 0 until stArr.length()) {
                 val o = stArr.getJSONObject(i)
-                add(SingleAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("default_group")))
+                add(SingleAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("default_group"), o.optBoolean("has_settings", false)))
             }
         }
         val dyArr = allObj.getJSONArray("daily")
         val dyList = buildList {
             for (i in 0 until dyArr.length()) {
                 val o = dyArr.getJSONObject(i)
-                add(SingleAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("default_group")))
+                add(SingleAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("default_group"), o.optBoolean("has_settings", false)))
             }
         }
 
@@ -422,7 +424,7 @@ fun OneDragonMainApp(activity: ComponentActivity, autoSelfTest: Boolean = false)
                                 val list = buildList {
                                     for (i in 0 until arr.length()) {
                                         val o = arr.getJSONObject(i)
-                                        add(OneDragonAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("enabled")))
+                                        add(OneDragonAppItem(o.getString("app_id"), o.getString("app_name"), o.getBoolean("enabled"), o.optInt("run_status", 0), o.optBoolean("has_settings", false)))
                                     }
                                 }
                                 withContext(Dispatchers.Main) { oneDragonApps = list }
@@ -745,8 +747,10 @@ private fun OneDragonTab(
                             2 -> Text("✘", color = Color(0xFFEF5350), fontSize = 18.sp, modifier = Modifier.padding(horizontal = 4.dp))
                             3 -> Text("●", color = Color(0xFFFFCA28), fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))
                         }
-                        IconButton(onClick = { onOpenSettings(item) }) {
-                            Text("⚙️", fontSize = 16.sp)
+                        if (item.hasSettings) {
+                            IconButton(onClick = { onOpenSettings(item) }) {
+                                Text("⚙️", fontSize = 16.sp)
+                            }
                         }
                         IconButton(onClick = { onMoveUp(item.appId) }) {
                             Text("↑", fontSize = 16.sp)
@@ -907,8 +911,10 @@ private fun SingleAppRow(
                 Text(item.appName, fontSize = 14.sp)
                 Text(item.appId, fontSize = 11.sp, color = Color.Gray)
             }
-            IconButton(onClick = { onOpenSettings(item) }) {
-                Text("⚙️", fontSize = 16.sp)
+            if (item.hasSettings) {
+                IconButton(onClick = { onOpenSettings(item) }) {
+                    Text("⚙️", fontSize = 16.sp)
+                }
             }
             FilledTonalButton(
                 enabled = !isRunning,

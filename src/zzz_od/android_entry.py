@@ -408,6 +408,26 @@ def test_connection(input_port: int = 27015, frame_port: int = 27016) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+def _app_has_settings(ctx, app_id: str) -> bool:
+    if app_id in ('charge_plan', 'notorious_hunt', 'redemption_code', 'lost_void'):
+        return True
+    cfg = _resolve_app_config(ctx, app_id)
+    if cfg is None:
+        return False
+    for name in dir(type(cfg)):
+        if name.startswith('_'):
+            continue
+        attr = getattr(type(cfg), name, None)
+        if isinstance(attr, property) and attr.fset is not None:
+            try:
+                val = getattr(cfg, name)
+            except Exception:
+                continue
+            if isinstance(val, (bool, int, float, str)):
+                return True
+    return False
+
+
 def get_one_dragon_apps(work_dir: str) -> str:
     ctx = init_context(work_dir)
     gcfg = ctx.app_group_manager.get_group_config(ctx.current_instance_idx, 'one_dragon')
@@ -422,6 +442,7 @@ def get_one_dragon_apps(work_dir: str) -> str:
             'app_name': f.app_name if f else item.app_id,
             'enabled': bool(item.enabled),
             'run_status': run_status,
+            'has_settings': _app_has_settings(ctx, item.app_id),
         })
     return json.dumps(items, ensure_ascii=False)
 
@@ -448,7 +469,12 @@ def get_all_apps(work_dir: str) -> str:
     for f in factories:
         if f.app_id == 'one_dragon':
             continue
-        entry = {'app_id': f.app_id, 'app_name': f.app_name, 'default_group': bool(f.default_group)}
+        entry = {
+            'app_id': f.app_id,
+            'app_name': f.app_name,
+            'default_group': bool(f.default_group),
+            'has_settings': _app_has_settings(ctx, f.app_id),
+        }
         if f.default_group:
             daily.append(entry)
         else:
