@@ -1203,11 +1203,11 @@ def get_plugins_state(work_dir: str, force_market: bool = False) -> str:
 
     installed = []
     installed_by_id = {}
-    for info in ctx.factory_manager.plugin_infos:
+    for info in ctx.factory_manager.third_party_plugins:
         dir_name = info.plugin_dir.name if info.plugin_dir else ''
         item = {
             'app_id': info.app_id,
-            'name': info.plugin_name or info.app_id,
+            'name': info.app_name or info.app_id,
             'version': info.version or '',
             'author': info.author or '',
             'description': info.description or '',
@@ -1217,8 +1217,8 @@ def get_plugins_state(work_dir: str, force_market: bool = False) -> str:
         }
         installed.append(item)
         installed_by_id[info.app_id] = item
-        if info.plugin_id:
-            installed_by_id[info.plugin_id] = item
+        if dir_name:
+            installed_by_id[dir_name] = item
 
     market_list = []
     market_error = ''
@@ -1228,13 +1228,13 @@ def get_plugins_state(work_dir: str, force_market: bool = False) -> str:
             if not p.is_listed:
                 continue
             inst_item = installed_by_id.get(p.plugin_id)
-            rel = p.latest_release
+            rel = p.latest
             market_list.append({
                 'plugin_id': p.plugin_id,
                 'name': p.name,
-                'author': p.author or '',
+                'author': p.author_name or '',
                 'version': p.latest_version or '',
-                'description': p.description or '',
+                'description': p.summary or '',
                 'download_url': rel.download_url if rel else '',
                 'installed': inst_item is not None,
                 'installed_version': inst_item['version'] if inst_item else '',
