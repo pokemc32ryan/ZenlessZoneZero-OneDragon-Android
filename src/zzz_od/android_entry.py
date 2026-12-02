@@ -356,16 +356,25 @@ def init_context(work_dir: str):
         import zzz_od
         from pathlib import Path
         from one_dragon.base.operation.application.plugin_info import PluginSource
-        from one_dragon.utils import plugin_module_loader
+        from one_dragon.base.operation.application.plugin_import_service import PluginImportService
+        from one_dragon.utils import file_utils, plugin_module_loader
 
         app_root = Path(zzz_od.__file__).resolve().parent.parent
+        plugins_dir = Path(work_dir) / 'plugins'
+        plugins_dir.mkdir(parents=True, exist_ok=True)
+        file_utils.find_src_dir = lambda _p: app_root
         plugin_module_loader.find_src_dir = lambda _p: app_root
 
         from zzz_od.context.zzz_context import ZContext
-        ctx = ZContext()
-        ctx.factory_manager.set_plugin_dirs([
+        ZContext.plugins_dir = property(lambda _self: plugins_dir)
+        ZContext.application_plugin_dirs = property(lambda _self: [
             (app_root / 'zzz_od' / 'application', PluginSource.BUILTIN),
+            (plugins_dir, PluginSource.THIRD_PARTY),
         ])
+        PluginImportService.plugins_dir = property(lambda _self: plugins_dir)
+
+        ctx = ZContext()
+        ctx.factory_manager.set_plugin_dirs(ctx.application_plugin_dirs)
         ctx.init()
         ctx.init_for_application()
         _active_ctx = ctx
@@ -588,7 +597,7 @@ def _get_field_choices(ctx, app_id: str, key: str, work_dir: str) -> list[str]:
         from zzz_od.application.hollow_zero.withered_domain.withered_domain_config import HollowZeroExtraExitEnum
         return [e.value.value for e in HollowZeroExtraExitEnum]
     if key == 'challenge_config' and app_id == 'withered_domain':
-        from zzz_od.application.hollow_zero.withered_domain.hollow_zero_challenge_config import get_all_hollow_zero_challenge_config
+        from zzz_od.hollow_zero.hollow_zero_challenge_config import get_all_hollow_zero_challenge_config
         return [c.module_name for c in get_all_hollow_zero_challenge_config()]
     if app_id == 'suibian_temple':
         if key == 'adventure_duration':
@@ -1372,3 +1381,38 @@ def lost_void_action(work_dir: str, action: str, payload_json: str = '{}') -> st
         'auto_battle_choices': _list_auto_battle_names(work_dir),
         'period_buff_choices': [e.value.value for e in LostVoidPeriodBuffNo],
     }, ensure_ascii=False)
+
+
+def audit_all_endpoints(work_dir: str) -> str:
+    ctx = init_context(work_dir)
+    report = {'ok': True, 'errors': {}, 'app_settings_checked': 0}
+    checks = {
+        'get_one_dragon_apps': lambda: get_one_dragon_apps(work_dir),
+        'get_all_apps': lambda: get_all_apps(work_dir),
+        'get_settings': lambda: get_settings(work_dir),
+        'get_game_settings': lambda: get_game_settings(work_dir),
+        'get_resource_state': lambda: get_resource_state(work_dir),
+        'get_plugins_state': lambda: get_plugins_state(work_dir, force_market=True),
+        'lost_void_action': lambda: lost_void_action(work_dir, 'get_state'),
+    }
+    for name, fn in checks.items():
+        try:
+            raw = fn()
+            json.loads(raw)
+        except Exception as exc:
+            report['ok'] = False
+            report['errors'][name] = f'{type(exc).__name__}: {exc}'
+
+    for f in _get_factories(ctx):
+        report['app_settings_checked'] += 1
+        try:
+            raw = get_app_settings(work_dir, f.app_id)
+            data = json.loads(raw)
+            for field in data.get('fields', []):
+                if not field.get('label'):
+                    raise ValueError(f'Missing label for {field.get("key")}')
+        except Exception as exc:
+            report['ok'] = False
+            report['errors'][f'app_settings:{f.app_id}'] = f'{type(exc).__name__}: {exc}'
+
+    return json.dumps(report, ensure_ascii=False)

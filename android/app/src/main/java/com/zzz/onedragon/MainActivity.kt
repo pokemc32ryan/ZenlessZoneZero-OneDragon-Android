@@ -60,16 +60,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val autoSelfTest = intent?.getBooleanExtra("self_test", false) == true
+        val auditEndpoints = intent?.getBooleanExtra("audit_endpoints", false) == true
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                OneDragonMainApp(this, autoSelfTest)
+                OneDragonMainApp(this, autoSelfTest, auditEndpoints)
             }
         }
     }
 }
 
 @Composable
-fun OneDragonMainApp(activity: ComponentActivity, autoSelfTest: Boolean = false) {
+fun OneDragonMainApp(
+    activity: ComponentActivity,
+    autoSelfTest: Boolean = false,
+    auditEndpoints: Boolean = false
+) {
     val scope = rememberCoroutineScope()
     var currentTab by remember { mutableIntStateOf(0) }
 
@@ -167,6 +172,12 @@ fun OneDragonMainApp(activity: ComponentActivity, autoSelfTest: Boolean = false)
                 withContext(Dispatchers.Main) { workDirPath = dir.absolutePath }
                 loadPythonData(dir.absolutePath)
                 withContext(Dispatchers.Main) { appendLog("OneDragon 引擎初始化完成") }
+                if (auditEndpoints) {
+                    val auditJson = Python.getInstance().getModule("zzz_od.android_entry")
+                        .callAttr("audit_all_endpoints", dir.absolutePath).toString()
+                    java.io.File(activity.filesDir, "audit_report.json").writeText(auditJson)
+                    Log.i("ZZZAudit", "ZZZ_AUDIT_DONE: $auditJson")
+                }
                 if (autoSelfTest) {
                     val reportJson = Python.getInstance().getModule("zzz_od.android_entry")
                         .callAttr("self_test_all", dir.absolutePath).toString()
