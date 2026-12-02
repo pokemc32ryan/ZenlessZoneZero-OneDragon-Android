@@ -99,25 +99,41 @@ bool Il2CppResolver::Initialize() {
             auto read_bss_fn = [unity_base = unity_mod.base](uintptr_t off) -> void* {
                 return *reinterpret_cast<void* const*>(unity_base + off);
             };
-            void* fn_init = read_bss_fn(0x1ae52c8);
-            void* fn_cls = read_bss_fn(0x1ae55a8);
-            void* fn_mtd = read_bss_fn(0x1ae55b8);
-            if (!fn_init || !fn_cls || !fn_mtd) {
+            auto try_unity_offsets = [&](uintptr_t bss1, uintptr_t bss2, uintptr_t bss3,
+                                         uintptr_t cls_off, uintptr_t mtd_off) -> bool {
+                void* f1 = read_bss_fn(bss1);
+                void* f2 = read_bss_fn(bss2);
+                void* f3 = read_bss_fn(bss3);
+                if (!f1 || !f2 || !f3) {
+                    return false;
+                }
+                static int wait_ticks = 0;
+                if (++wait_ticks < 15) {
+                    // Give ScriptingManager a few seconds to finish loading assemblies
+                    return false;
+                }
+                p_unity_get_class = reinterpret_cast<fn_unity_get_class>(unity_mod.base + cls_off);
+                p_unity_find_method = reinterpret_cast<fn_unity_find_method>(unity_mod.base + mtd_off);
+                if (p_unity_get_class("UnityEngine.CoreModule", "UnityEngine", "Time") != nullptr) {
+                    ready_ = true;
+                    LOGI("Il2CppResolver initialized via libunity.so fallback (unity_base=0x%lx, cls=0x%lx, mtd=0x%lx)",
+                         static_cast<unsigned long>(unity_mod.base),
+                         static_cast<unsigned long>(cls_off),
+                         static_cast<unsigned long>(mtd_off));
+                    return true;
+                }
+                p_unity_get_class = nullptr;
+                p_unity_find_method = nullptr;
                 return false;
-            }
-            static int wait_ticks = 0;
-            if (++wait_ticks < 15) {
-                // Give ScriptingManager a few seconds to finish loading assemblies
-                return false;
-            }
-            p_unity_get_class = reinterpret_cast<fn_unity_get_class>(unity_mod.base + 0xa3cfe4);
-            p_unity_find_method = reinterpret_cast<fn_unity_find_method>(unity_mod.base + 0xa3c8a8);
-            if (p_unity_get_class("UnityEngine.CoreModule", "UnityEngine", "Time") != nullptr) {
-                ready_ = true;
-                LOGI("Il2CppResolver initialized via libunity.so fallback (unity_base=0x%lx)",
-                     static_cast<unsigned long>(unity_mod.base));
+            };
+
+            if (try_unity_offsets(0x1ad3b58, 0x1ad3b60, 0x1ad3b68, 0xa49698, 0xa433c4)) {
                 return true;
             }
+            if (try_unity_offsets(0x1ae52c8, 0x1ae55a8, 0x1ae55b8, 0xa3cfe4, 0xa3c8a8)) {
+                return true;
+            }
+            return false;
             return false;
         }
     }
