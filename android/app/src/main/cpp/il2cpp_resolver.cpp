@@ -222,7 +222,26 @@ uintptr_t Il2CppResolver::MethodGetPointer(const MethodInfo* method) {
     if (!method) return 0;
     const auto* qwords = reinterpret_cast<const uintptr_t*>(method);
     if (p_unity_find_method) {
-        // HoYoverse ZZZ Android MethodInfo stores klass at +0x00 and methodPointer at +0x08.
+        static ModuleInfo il2cpp_mod = FindModule("libil2cpp.so");
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            LOGI("MethodInfo sample qw=[0x%lx, 0x%lx, 0x%lx, 0x%lx, 0x%lx] il2cpp=[0x%lx..0x%lx]",
+                 static_cast<unsigned long>(qwords[0]),
+                 static_cast<unsigned long>(qwords[1]),
+                 static_cast<unsigned long>(qwords[2]),
+                 static_cast<unsigned long>(qwords[3]),
+                 static_cast<unsigned long>(qwords[4]),
+                 static_cast<unsigned long>(il2cpp_mod.base),
+                 static_cast<unsigned long>(il2cpp_mod.base + il2cpp_mod.size));
+        }
+        if (il2cpp_mod.base && il2cpp_mod.size) {
+            for (int k = 0; k < 6; ++k) {
+                if (qwords[k] >= il2cpp_mod.base && qwords[k] < il2cpp_mod.base + il2cpp_mod.size) {
+                    return qwords[k];
+                }
+            }
+        }
         return qwords[1];
     }
     const auto* stub = reinterpret_cast<const MethodInfoStub*>(method);

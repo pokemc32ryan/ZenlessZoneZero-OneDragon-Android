@@ -358,7 +358,11 @@ bool HookIcallWrapper(const char* namespaze, const char* klass, const char* meth
     }
     void** slot = FindUnityInternalFunctionPointer(wrapper);
     if (!slot) {
-        LOGW("Could not locate icall slot for %s.%s::%s", namespaze, klass, method);
+        const auto* insns = reinterpret_cast<const uint32_t*>(wrapper);
+        LOGW("Could not locate icall slot for %s.%s::%s (wrapper=0x%lx i=[%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x])",
+             namespaze, klass, method, static_cast<unsigned long>(wrapper),
+             insns[0], insns[1], insns[2], insns[3],
+             insns[4], insns[5], insns[6], insns[7]);
         return false;
     }
     if (*slot == nullptr) {
