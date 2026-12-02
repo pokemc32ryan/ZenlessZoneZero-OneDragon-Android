@@ -185,6 +185,16 @@ fun AppSettingsDialog(
                                     }
                                 )
                             }
+
+                            if (appId == "lost_void") {
+                                HorizontalDivider()
+                                LostVoidExtraSection(
+                                    workDir = workDir,
+                                    refreshTrigger = dataJson?.toString() ?: "",
+                                    onReloadParent = { reload() },
+                                    onLog = onLog
+                                )
+                            }
                         }
                     }
                 }
@@ -493,4 +503,110 @@ private fun SimpleDropdown(label: String, current: String, options: List<String>
 
 private fun jsonArrToList(arr: JSONArray): List<String> = buildList {
     for (i in 0 until arr.length()) add(arr.getString(i))
+}
+
+@Composable
+private fun LostVoidExtraSection(
+    workDir: String,
+    refreshTrigger: String,
+    onReloadParent: () -> Unit,
+    onLog: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<JSONObject?>(null) }
+
+    fun runAction(action: String, payload: JSONObject = JSONObject(), reloadAfter: Boolean = false) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val raw = Python.getInstance().getModule("zzz_od.android_entry")
+                    .callAttr("lost_void_action", workDir, action, payload.toString()).toString()
+                val obj = JSONObject(raw)
+                withContext(Dispatchers.Main) { state = obj }
+                if (reloadAfter) onReloadParent()
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main) { onLog("[迷失之地設置錯誤] ${t.message}") }
+            }
+        }
+    }
+
+    LaunchedEffect(workDir, refreshTrigger) { runAction("get_state") }
+
+    val obj = state ?: return
+    val recordSummary = obj.optString("record_summary", "")
+    val cc = obj.optJSONObject("challenge")
+    val autoBattleChoices = jsonArrToList(obj.optJSONArray("auto_battle_choices") ?: JSONArray())
+    val periodBuffChoices = jsonArrToList(obj.optJSONArray("period_buff_choices") ?: JSONArray())
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("運行記錄", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(recordSummary, fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = {
+                    runAction("reset_record")
+                    onLog("[迷失之地] 已重置運行記錄")
+                }) { Text("重置記錄") }
+            }
+        }
+
+        if (cc != null) {
+            val modName = cc.optString("module_name", "")
+            val autoBattle = cc.optString("auto_battle", "全配队通用")
+            val artNew = cc.optBoolean("artifact_priority_new", false)
+            val buffNo = cc.optString("period_buff_no", "")
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("挑戰配置細節：$modName", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    SimpleDropdown(
+                        label = "自動戰鬥",
+                        current = autoBattle,
+                        options = autoBattleChoices,
+                        onSelect = { sel ->
+                            runAction(
+                                "update_challenge",
+                                JSONObject().put("module_name", modName).put("auto_battle", sel),
+                                reloadAfter = true
+                            )
+                        }
+                    )
+                    SimpleDropdown(
+                        label = "週期增益選擇",
+                        current = buffNo,
+                        options = periodBuffChoices,
+                        onSelect = { sel ->
+                            runAction(
+                                "update_challenge",
+                                JSONObject().put("module_name", modName).put("period_buff_no", sel),
+                                reloadAfter = true
+                            )
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("優先選擇 NEW! 藏品", fontSize = 13.sp)
+                        Switch(
+                            checked = artNew,
+                            onCheckedChange = { v ->
+                                runAction(
+                                    "update_challenge",
+                                    JSONObject().put("module_name", modName).put("artifact_priority_new", v),
+                                    reloadAfter = true
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

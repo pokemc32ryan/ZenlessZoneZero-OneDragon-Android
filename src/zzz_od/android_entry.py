@@ -532,8 +532,20 @@ def _get_field_choices(ctx, app_id: str, key: str, work_dir: str) -> list[str]:
         return _list_auto_battle_names(work_dir)
     if key == 'mission_name' and app_id == 'lost_void':
         return [m.value if hasattr(m, 'value') else str(m) for m in ctx.compendium_service.get_lost_void_mission_name_list()]
+    if key == 'extra_task' and app_id == 'lost_void':
+        from zzz_od.application.hollow_zero.lost_void.lost_void_config import LostVoidTaskEnum
+        return [e.value.value for e in LostVoidTaskEnum]
+    if key == 'challenge_config' and app_id == 'lost_void':
+        from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import get_all_lost_void_challenge_config
+        return [c.module_name for c in get_all_lost_void_challenge_config()]
     if key == 'mission_name' and app_id == 'withered_domain':
         return [m.value if hasattr(m, 'value') else str(m) for m in ctx.compendium_service.get_hollow_zero_mission_name_list()]
+    if key == 'extra_task' and app_id == 'withered_domain':
+        from zzz_od.application.hollow_zero.withered_domain.withered_domain_config import HollowZeroExtraTask
+        return [e.value.value for e in HollowZeroExtraTask]
+    if key == 'challenge_config' and app_id == 'withered_domain':
+        from zzz_od.application.hollow_zero.withered_domain.hollow_zero_challenge_config import get_all_hollow_zero_challenge_config
+        return [c.module_name for c in get_all_hollow_zero_challenge_config()]
     return []
 
 
@@ -1162,3 +1174,69 @@ def plugin_action(work_dir: str, action: str, payload_json: str = '{}') -> str:
         return json.dumps({'ok': bool(res.success), 'message': res.message}, ensure_ascii=False)
 
     return json.dumps({'ok': False, 'message': f'未知插件操作: {action}'}, ensure_ascii=False)
+
+
+# ----------------------------------------------------------------------
+# 迷失之地 (lost_void) 運行記錄與挑戰配置
+# ----------------------------------------------------------------------
+
+def lost_void_action(work_dir: str, action: str, payload_json: str = '{}') -> str:
+    ctx = init_context(work_dir)
+    from zzz_od.application.hollow_zero.lost_void import lost_void_const
+    from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import (
+        LostVoidPeriodBuffNo,
+        get_all_lost_void_challenge_config,
+    )
+
+    cfg = _resolve_app_config(ctx, lost_void_const.APP_ID)
+    rec = ctx.run_context.get_run_record(lost_void_const.APP_ID, ctx.current_instance_idx)
+    data = json.loads(payload_json or '{}')
+
+    if action == 'reset_record' and rec is not None:
+        rec.reset_record()
+        rec.reset_for_weekly()
+
+    if action == 'update_challenge' and cfg is not None:
+        target_name = str(data.get('module_name') or cfg.challenge_config)
+        for cc in get_all_lost_void_challenge_config():
+            if cc.module_name == target_name:
+                if getattr(cc, '_sample', False):
+                    cc.copy_new()
+                    cfg.challenge_config = cc.module_name
+                if 'auto_battle' in data:
+                    cc.auto_battle = str(data['auto_battle'])
+                if 'artifact_priority_new' in data:
+                    cc.artifact_priority_new = bool(data['artifact_priority_new'])
+                if 'period_buff_no' in data:
+                    cc.period_buff_no = str(data['period_buff_no'])
+                break
+
+    if rec is None:
+        record_summary = '無運行記錄'
+    elif rec.bounty_commission_complete:
+        record_summary = '已完成懸賞委託（如有誤可點擊重置）'
+    elif rec.period_reward_complete:
+        record_summary = '已完成週期獎勵（如有誤可點擊重置）'
+    elif rec.eval_point_complete:
+        record_summary = '已完成業績點（如有誤可點擊重置）'
+    else:
+        record_summary = f'通關次數：本日 {rec.daily_run_times} / 本週 {rec.weekly_run_times}'
+
+    cur_cc_name = cfg.challenge_config if cfg is not None else ''
+    cur_cc_obj = None
+    for cc in get_all_lost_void_challenge_config():
+        if cc.module_name == cur_cc_name:
+            cur_cc_obj = {
+                'module_name': cc.module_name,
+                'auto_battle': cc.auto_battle,
+                'artifact_priority_new': bool(cc.artifact_priority_new),
+                'period_buff_no': cc.period_buff_no,
+            }
+            break
+
+    return json.dumps({
+        'record_summary': record_summary,
+        'challenge': cur_cc_obj,
+        'auto_battle_choices': _list_auto_battle_names(work_dir),
+        'period_buff_choices': [e.value.value for e in LostVoidPeriodBuffNo],
+    }, ensure_ascii=False)
