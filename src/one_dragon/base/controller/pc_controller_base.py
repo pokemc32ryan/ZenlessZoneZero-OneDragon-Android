@@ -179,7 +179,8 @@ class PcControllerBase(ControllerBase):
         self.enable_keyboard()
         log.info('已启用前台键鼠模式')
 
-    def click(self, pos: Point = None, press_time: float = 0.1, pc_alt: bool = False) -> bool:
+    def click(self, pos: Point = None, press_time: float = 0.1, pc_alt: bool = False,
+              gamepad_key: str | None = None) -> bool:
         """点击位置。
 
         Args:

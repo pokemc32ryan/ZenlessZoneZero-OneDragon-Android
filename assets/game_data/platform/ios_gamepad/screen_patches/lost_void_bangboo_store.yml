@@ -1,0 +1,117 @@
+screen_id: lost_void_bangboo_store
+added_areas:
+- area_name: 手柄-商店余额
+  area_type: none
+  pc_rect:
+  - 1630
+  - 15
+  - 1870
+  - 95
+- area_name: 手柄-商店刷新
+  area_type: none
+  pc_rect:
+  - 1450
+  - 985
+  - 1880
+  - 1075
+- area_name: 手柄-购买正文
+  area_type: none
+  pc_rect:
+  - 480
+  - 300
+  - 1450
+  - 650
+- area_name: 手柄-商店确认提示
+  area_type: none
+  pc_rect:
+  - 880
+  - 680
+  - 1040
+  - 740
+- area_name: 手柄-商店确认选项
+  area_type: none
+  pc_rect:
+  - 650
+  - 580
+  - 1270
+  - 680
+- area_name: 手柄-商品金币-1
+  area_type: template
+  pc_rect:
+  - 170
+  - 732
+  - 562
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币-2
+  area_type: template
+  pc_rect:
+  - 562
+  - 732
+  - 954
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币-3
+  area_type: template
+  pc_rect:
+  - 954
+  - 732
+  - 1346
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币-4
+  area_type: template
+  pc_rect:
+  - 1346
+  - 732
+  - 1738
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币高亮-1
+  area_type: template
+  pc_rect:
+  - 170
+  - 732
+  - 562
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold_focused
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币高亮-2
+  area_type: template
+  pc_rect:
+  - 562
+  - 732
+  - 954
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold_focused
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币高亮-3
+  area_type: template
+  pc_rect:
+  - 954
+  - 732
+  - 1346
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold_focused
+  template_match_threshold: 0.9
+- area_name: 手柄-商品金币高亮-4
+  area_type: template
+  pc_rect:
+  - 1346
+  - 732
+  - 1738
+  - 784
+  template_sub_dir: lost_void
+  template_id: ios_store_goods_gold_focused
+  template_match_threshold: 0.9

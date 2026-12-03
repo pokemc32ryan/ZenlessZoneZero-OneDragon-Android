@@ -1,3 +1,5 @@
+import sys
+
 from one_dragon.base.operation.application import application_const
 from one_dragon.base.operation.operation_node import operation_node
 from one_dragon.base.operation.operation_round_result import OperationRoundResult
@@ -5,6 +7,7 @@ from zzz_od.application.daily_signin import daily_signin_const
 from zzz_od.application.daily_signin.daily_signin_config import (
     DailySignInConfig,
 )
+from zzz_od.application.scratch_card import scratch_card_const
 from zzz_od.application.zzz_application import ZApplication
 from zzz_od.context.zzz_context import ZContext
 
@@ -15,7 +18,7 @@ class DailySignInApp(ZApplication):
     流程: 代理运行用户所选的具体每日签到应用（吼吼饼铺、卦象集录、刮刮卡）。
     """
 
-    def __init__(self, ctx: ZContext, instance_idx: int, group_id: str):
+    def __init__(self, ctx: ZContext, instance_idx: int, group_id: str) -> None:
         """初始化每日签到应用。
 
         Args:
@@ -43,6 +46,22 @@ class DailySignInApp(ZApplication):
         sub_app_id: str = self.config.selected_sign
         if not sub_app_id:
             return self.round_fail(status='未选择子应用')
+
+        if getattr(self.ctx, 'is_android_gamepad_mode', False):
+            if sub_app_id == scratch_card_const.APP_ID:
+                if getattr(self.ctx, 'macos_resume_signin_reward', False):
+                    return self.round_fail('指定奖励页恢复仅支持卦象集录')
+                from zzz_od.operation.gamepad.scratch_card import GamepadScratchCard
+
+                return self.round_by_op_result(GamepadScratchCard(self.ctx).execute())
+            from zzz_od.operation.gamepad.signin import GamepadDailySignIn
+
+            return self.round_by_op_result(
+                GamepadDailySignIn(
+                    self.ctx, sub_app_id,
+                    resume_from_reward=getattr(self.ctx, 'macos_resume_signin_reward', False),
+                ).execute()
+            )
 
         app = self.ctx.run_context.get_application(
             app_id=sub_app_id,

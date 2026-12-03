@@ -5,13 +5,18 @@ import socket
 import struct
 import threading
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import numpy as np
 from cv2.typing import MatLike
 
+from one_dragon.base.controller.gamepad_input import GamepadSide, GamepadState, normalize_gamepad_key
 from one_dragon.base.geometry.point import Point
+from one_dragon.utils import cv2_utils
 from one_dragon.utils.log_utils import log
+from zzz_od.const import game_const
+from zzz_od.controller.macos_battle_input_guard import MacBattleInputScope
 from zzz_od.controller.zzz_pc_controller import ZPcController
 
 if TYPE_CHECKING:
@@ -34,50 +39,119 @@ BTN_MODE = 1 << 10
 
 _STICK_MAX = 32767
 
-# 動作名稱 -> (button_mask, lt, rt)
-_ACTION_TO_GAMEPAD: dict[str, tuple[int, int, int]] = {
-    'normal_attack': (BTN_X, 0, 0),
-    'dodge': (BTN_A, 0, 0),
-    'interact': (BTN_A, 0, 0),
-    'special_attack': (BTN_Y, 0, 0),
-    'ultimate': (0, 0, 255),
-    'switch_next': (BTN_RB, 0, 0),
-    'switch_prev': (BTN_LB, 0, 0),
-    'switch_backup': (BTN_RB, 0, 0),
-    'chain_left': (BTN_LB, 0, 0),
-    'chain_right': (BTN_RB, 0, 0),
-    'chain_cancel': (BTN_B, 0, 0),
-    'lock': (BTN_RS, 0, 0),
+_NORM_TO_BUTTON: dict[str, int] = {
+    'south': BTN_A,
+    'east': BTN_B,
+    'west': BTN_X,
+    'north': BTN_Y,
+    'left_shoulder': BTN_LB,
+    'right_shoulder': BTN_RB,
+    'back': BTN_BACK,
+    'start': BTN_START,
+    'left_stick_click': BTN_LS,
+    'right_stick_click': BTN_RS,
+    'guide': BTN_MODE,
 }
 
-# 鍵鼠按鍵名稱 -> (button_mask, lt, rt) 備援映射
-_KEY_TO_GAMEPAD: dict[str, tuple[int, int, int]] = {
-    'mouse_left': (BTN_X, 0, 0),
-    'left': (BTN_X, 0, 0),
-    'j': (BTN_X, 0, 0),
-    'shift': (BTN_A, 0, 0),
-    'lshift': (BTN_A, 0, 0),
-    'mouse_right': (BTN_A, 0, 0),
-    'right': (BTN_A, 0, 0),
-    'f': (BTN_A, 0, 0),
-    'e': (BTN_Y, 0, 0),
-    'q': (0, 0, 255),
-    'space': (BTN_RB, 0, 0),
-    'c': (BTN_LB, 0, 0),
-    'r': (BTN_RB, 0, 0),
-    'mouse_middle': (BTN_RS, 0, 0),
-    'middle': (BTN_RS, 0, 0),
-    'esc': (BTN_B, 0, 0),
-    'escape': (BTN_B, 0, 0),
-    'm': (BTN_BACK, 0, 0),
-    'tab': (BTN_START, 0, 0),
+_NORM_TO_DPAD: dict[str, tuple[int, int]] = {
+    'dpad_up': (0, -1),
+    'dpad_down': (0, 1),
+    'dpad_left': (-1, 0),
+    'dpad_right': (1, 0),
 }
+
+_NORM_TO_STICK_DIR: dict[str, tuple[str, str]] = {
+    'left_stick_up': ('left', 'w'),
+    'left_stick_down': ('left', 's'),
+    'left_stick_left': ('left', 'a'),
+    'left_stick_right': ('left', 'd'),
+    'right_stick_up': ('right', 'w'),
+    'right_stick_down': ('right', 's'),
+    'right_stick_left': ('right', 'a'),
+    'right_stick_right': ('right', 'd'),
+}
+
+# 舊鍵鼠名稱備援映射（當業務流程尚未完全走 gamepad_key 時使用）
+_LEGACY_KEY_MAP: dict[str, str] = {
+    'mouse_left': 'west',
+    'left': 'west',
+    'j': 'west',
+    'shift': 'south',
+    'lshift': 'south',
+    'mouse_right': 'south',
+    'right': 'south',
+    'f': 'south',
+    'e': 'north',
+    'q': 'right_trigger',
+    'space': 'right_shoulder',
+    'c': 'left_shoulder',
+    'r': 'right_shoulder',
+    'mouse_middle': 'right_stick_click',
+    'middle': 'right_stick_click',
+    'esc': 'east',
+    'escape': 'east',
+    'm': 'dpad_right',
+    'tab': 'left_trigger',
+    'w': 'left_stick_up',
+    's': 'left_stick_down',
+    'a': 'left_stick_left',
+    'd': 'left_stick_right',
+}
+
+
+class _AndroidGamepadProxy:
+    """提供與 OjdGamepadClient 相容的介面，供 operation/gamepad 模組呼叫。"""
+
+    def __init__(self, owner: AndroidGamepadController) -> None:
+        self._owner = owner
+        self.key_press_time = 0.06
+        self.combo_press_time = 0.08
+
+    @property
+    def is_connected(self) -> bool:
+        return True
+
+    @property
+    def state(self) -> GamepadState:
+        return self._owner.gamepad_state
+
+    @property
+    def last_error(self) -> str | None:
+        return None
+
+    def connect(self) -> None:
+        self._owner.init_game_win()
+
+    def reset(self) -> None:
+        self._owner.reset_gamepad()
+
+    def tap(self, key: str) -> None:
+        self._owner.btn_tap(key, duration=self.key_press_time)
+
+    def press(self, key: str, press_time: float | None = None) -> None:
+        self._owner.btn_press(key, press_time=press_time)
+
+    def release(self, key: str) -> None:
+        self._owner.btn_release(key)
+
+    def tap_combo(self, keys: list[str]) -> None:
+        self._owner.tap_combo(keys, hold=self.combo_press_time)
+
+    def set_stick(self, stick: GamepadSide, x: float, y: float, press_time: float | None = None) -> None:
+        self._owner.set_gamepad_stick(stick, x, y, press_time=press_time)
+
+    def set_trigger(self, trigger: str, value: float, press_time: float | None = None) -> None:
+        key = 'left_trigger' if trigger == 'left' else 'right_trigger'
+        if value > 0:
+            self._owner.btn_press(key, press_time=press_time)
+        else:
+            self._owner.btn_release(key)
 
 
 class AndroidGamepadController(ZPcController):
-    """純 Root 零注入 Android 控制器：
-    - 畫面擷取與觸控點擊/滑動：127.0.0.1:27016 (device-service VirtualDisplay)
-    - 移動/視角/戰鬥輸入：127.0.0.1:27016 `GP` 指令 -> /dev/uinput Xbox 360 手把
+    """純 Root 零注入 Android 手把控制器：
+    - 畫面擷取與彈窗觸控點擊/滑動：127.0.0.1:27016 (device-service VirtualDisplay)
+    - 遊戲操作與手把選單導航：127.0.0.1:27016 `GP` 指令 -> /dev/uinput Xbox 360 手把
     """
 
     def __init__(
@@ -105,6 +179,14 @@ class AndroidGamepadController(ZPcController):
         self._gp_lock = threading.Lock()
         self._last_pos = Point(standard_width // 2, standard_height // 2)
 
+        self.action_keys: dict[str, str] = game_config.get_action_keys('xbox')
+        self.gamepad_action_keys: dict[str, list[str]] = game_config.get_gamepad_action_keys('xbox')
+        self.gamepad = _AndroidGamepadProxy(self)
+        self._battle_input_scope: MacBattleInputScope | None = None
+        self.turn_distance_per_second: float = 800.0
+        self.turn_degrees_per_second: float = 120.0
+        self.turn_stick_amplitude: float = 1.0
+
         # 目前虛擬手把狀態
         self._buttons = 0
         self._lx = 0
@@ -115,11 +197,60 @@ class AndroidGamepadController(ZPcController):
         self._rt = 0
         self._hatx = 0
         self._haty = 0
-        self._move_dirs: set[str] = set()
+        self._dpad_dirs: set[str] = set()
+        self._left_dirs: set[str] = set()
+        self._right_dirs: set[str] = set()
 
     @property
     def is_game_window_ready(self) -> bool:
         return True
+
+    @property
+    def battle_input_blocked(self) -> bool:
+        scope = self._battle_input_scope
+        return scope is not None and scope.blocked
+
+    @property
+    def gamepad_state(self) -> GamepadState:
+        with self._gp_lock:
+            return GamepadState(
+                left_stick=(self._lx / _STICK_MAX, self._ly / _STICK_MAX),
+                right_stick=(self._rx / _STICK_MAX, self._ry / _STICK_MAX),
+                left_trigger=self._lt / 255.0,
+                right_trigger=self._rt / 255.0,
+            )
+
+    def begin_battle_input_scope(self, hud_check: Callable[[MatLike], bool]) -> None:
+        self._battle_input_scope = MacBattleInputScope(hud_check)
+
+    def refresh_battle_input_scope(self) -> bool:
+        scope = self._battle_input_scope
+        if scope is None:
+            return True
+        img = self.get_screenshot()
+        if img is None:
+            return False
+        return scope.refresh(img)
+
+    def end_battle_input_scope(self) -> None:
+        self._battle_input_scope = None
+        self.reset_gamepad()
+
+    def reset_input(self) -> None:
+        self.is_moving = False
+        self.reset_gamepad()
+
+    def pause_input(self) -> None:
+        self.is_moving = False
+        self.reset_gamepad()
+
+    def resume_input(self) -> None:
+        self.reset_gamepad()
+
+    def cleanup_after_app_shutdown(self) -> None:
+        self._battle_input_scope = None
+        self.is_moving = False
+        self.reset_gamepad()
 
     def init_game_win(self) -> bool:
         resp = self._send_cmd('GP_PING')
@@ -128,16 +259,21 @@ class AndroidGamepadController(ZPcController):
         return True
 
     def init_before_context_run(self) -> bool:
-        self.action_keys = self.game_config.get_action_keys()
+        self.action_keys = self.game_config.get_action_keys('xbox')
+        self.gamepad_action_keys = self.game_config.get_gamepad_action_keys('xbox')
         return self.init_game_win()
 
     def enable_keyboard(self):
-        self.action_keys = self.game_config.get_action_keys()
+        self.action_keys = self.game_config.get_action_keys('xbox')
+
+    def enable_xbox(self) -> None:
+        self.action_keys = self.game_config.get_action_keys('xbox')
+        self.gamepad_action_keys = self.game_config.get_gamepad_action_keys('xbox')
 
     def enable_foreground_mode(self) -> None:
-        self.enable_keyboard()
+        self.enable_xbox()
 
-    def cleanup_after_app_shutdown(self) -> None:
+    def reset_gamepad(self) -> None:
         with self._gp_lock:
             self._buttons = 0
             self._lx = 0
@@ -148,8 +284,13 @@ class AndroidGamepadController(ZPcController):
             self._rt = 0
             self._hatx = 0
             self._haty = 0
-            self._move_dirs.clear()
+            self._dpad_dirs.clear()
+            self._left_dirs.clear()
+            self._right_dirs.clear()
         self._send_cmd('GP 0 0 0 0 0 0 0 0 0')
+
+    def cleanup_after_app_shutdown(self) -> None:
+        self.reset_gamepad()
         with self._sock_lock:
             if self._sock is not None:
                 try:
@@ -207,6 +348,13 @@ class AndroidGamepadController(ZPcController):
                         return ''
         return ''
 
+    def fill_uid_black(self, screen: MatLike) -> MatLike:
+        """遮擋移動端手柄佈局右下角的 UID。"""
+        return cv2_utils.mark_area_as_color(
+            screen, pos=[1750, 1052, 170, 28],
+            color=game_const.YOLO_DEFAULT_COLOR, new_image=True,
+        )
+
     def get_screenshot(self, independent: bool = False) -> MatLike | None:
         with self._sock_lock:
             for attempt in range(2):
@@ -244,119 +392,170 @@ class AndroidGamepadController(ZPcController):
         )
         self._send_cmd(cmd)
 
-    def _update_left_stick_from_dirs(self) -> None:
-        lx = 0
-        ly = 0
-        if 'w' in self._move_dirs:
-            ly -= _STICK_MAX
-        if 's' in self._move_dirs:
-            ly += _STICK_MAX
-        if 'a' in self._move_dirs:
-            lx -= _STICK_MAX
-        if 'd' in self._move_dirs:
-            lx += _STICK_MAX
-        self._lx = max(-_STICK_MAX, min(_STICK_MAX, lx))
-        self._ly = max(-_STICK_MAX, min(_STICK_MAX, ly))
+    def _recompute_dpad_and_sticks(self) -> None:
+        hx = 0
+        hy = 0
+        if 'dpad_left' in self._dpad_dirs:
+            hx -= 1
+        if 'dpad_right' in self._dpad_dirs:
+            hx += 1
+        if 'dpad_up' in self._dpad_dirs:
+            hy -= 1
+        if 'dpad_down' in self._dpad_dirs:
+            hy += 1
+        self._hatx = hx
+        self._haty = hy
 
-    def _send_gamepad_action(
+        if self._left_dirs:
+            lx = (-_STICK_MAX if 'a' in self._left_dirs else 0) + (_STICK_MAX if 'd' in self._left_dirs else 0)
+            ly = (-_STICK_MAX if 'w' in self._left_dirs else 0) + (_STICK_MAX if 's' in self._left_dirs else 0)
+            self._lx = max(-_STICK_MAX, min(_STICK_MAX, lx))
+            self._ly = max(-_STICK_MAX, min(_STICK_MAX, ly))
+        if self._right_dirs:
+            rx = (-_STICK_MAX if 'a' in self._right_dirs else 0) + (_STICK_MAX if 'd' in self._right_dirs else 0)
+            ry = (-_STICK_MAX if 'w' in self._right_dirs else 0) + (_STICK_MAX if 's' in self._right_dirs else 0)
+            self._rx = max(-_STICK_MAX, min(_STICK_MAX, rx))
+            self._ry = max(-_STICK_MAX, min(_STICK_MAX, ry))
+
+    def _resolve_norm_key(self, key: str) -> str:
+        raw = (key or '').strip()
+        low = raw.casefold()
+        if low in _LEGACY_KEY_MAP:
+            return _LEGACY_KEY_MAP[low]
+        return normalize_gamepad_key(raw)
+
+    def _apply_norm_key(self, norm: str, pressed: bool) -> None:
+        if norm in _NORM_TO_BUTTON:
+            mask = _NORM_TO_BUTTON[norm]
+            if pressed:
+                self._buttons |= mask
+            else:
+                self._buttons &= ~mask
+        elif norm == 'left_trigger':
+            self._lt = 255 if pressed else 0
+        elif norm == 'right_trigger':
+            self._rt = 255 if pressed else 0
+        elif norm in _NORM_TO_DPAD:
+            if pressed:
+                self._dpad_dirs.add(norm)
+            else:
+                self._dpad_dirs.discard(norm)
+            self._recompute_dpad_and_sticks()
+        elif norm in _NORM_TO_STICK_DIR:
+            side, d = _NORM_TO_STICK_DIR[norm]
+            dirs = self._left_dirs if side == 'left' else self._right_dirs
+            if pressed:
+                dirs.add(d)
+            else:
+                dirs.discard(d)
+            if not dirs:
+                if side == 'left':
+                    self._lx = 0
+                    self._ly = 0
+                else:
+                    self._rx = 0
+                    self._ry = 0
+            else:
+                self._recompute_dpad_and_sticks()
+
+    def btn_tap(self, key: str, duration: float = 0.06) -> None:
+        norm = self._resolve_norm_key(key)
+        with self._gp_lock:
+            self._apply_norm_key(norm, True)
+            self._flush_gp()
+        time.sleep(max(0.03, duration))
+        with self._gp_lock:
+            self._apply_norm_key(norm, False)
+            self._flush_gp()
+
+    def btn_press(self, key: str, press_time: float | None = None) -> None:
+        norm = self._resolve_norm_key(key)
+        with self._gp_lock:
+            self._apply_norm_key(norm, True)
+            self._flush_gp()
+        if press_time is not None and press_time > 0:
+            time.sleep(press_time)
+            with self._gp_lock:
+                self._apply_norm_key(norm, False)
+                self._flush_gp()
+
+    def btn_release(self, key: str) -> None:
+        norm = self._resolve_norm_key(key)
+        with self._gp_lock:
+            self._apply_norm_key(norm, False)
+            self._flush_gp()
+
+    def tap_combo(self, keys: list[str], hold: float = 0.08) -> None:
+        norms = [self._resolve_norm_key(k) for k in keys]
+        if not norms:
+            return
+        for i, n in enumerate(norms):
+            with self._gp_lock:
+                self._apply_norm_key(n, True)
+                self._flush_gp()
+            if i < len(norms) - 1:
+                time.sleep(0.30)
+        time.sleep(max(0.04, hold))
+        for n in reversed(norms):
+            with self._gp_lock:
+                self._apply_norm_key(n, False)
+                self._flush_gp()
+
+    def set_gamepad_stick(
         self,
-        btn_mask: int,
-        lt: int,
-        rt: int,
-        press: bool = False,
+        side: GamepadSide,
+        x: float,
+        y: float,
         press_time: float | None = None,
-        release: bool = False,
     ) -> None:
-        if release:
-            with self._gp_lock:
-                self._buttons &= ~btn_mask
-                if lt > 0:
-                    self._lt = 0
-                if rt > 0:
-                    self._rt = 0
-                self._flush_gp()
-            return
-
-        if press:
-            with self._gp_lock:
-                self._buttons |= btn_mask
-                if lt > 0:
-                    self._lt = lt
-                if rt > 0:
-                    self._rt = rt
-                self._flush_gp()
-            if press_time is not None and press_time > 0:
-                time.sleep(press_time)
-                with self._gp_lock:
-                    self._buttons &= ~btn_mask
-                    if lt > 0:
-                        self._lt = 0
-                    if rt > 0:
-                        self._rt = 0
-                    self._flush_gp()
-            return
-
-        # 預設單擊 (tap)
-        hold = press_time if (press_time is not None and press_time > 0) else 0.06
+        ix = int(max(-_STICK_MAX, min(_STICK_MAX, round(x * _STICK_MAX))))
+        iy = int(max(-_STICK_MAX, min(_STICK_MAX, round(y * _STICK_MAX))))
         with self._gp_lock:
-            self._buttons |= btn_mask
-            if lt > 0:
-                self._lt = lt
-            if rt > 0:
-                self._rt = rt
+            if side == 'left':
+                self._left_dirs.clear()
+                self._lx = ix
+                self._ly = iy
+            else:
+                self._right_dirs.clear()
+                self._rx = ix
+                self._ry = iy
             self._flush_gp()
-        time.sleep(hold)
-        with self._gp_lock:
-            self._buttons &= ~btn_mask
-            if lt > 0:
-                self._lt = 0
-            if rt > 0:
-                self._rt = 0
-            self._flush_gp()
+        if press_time is not None and press_time > 0 and (ix != 0 or iy != 0):
+            time.sleep(press_time)
+            with self._gp_lock:
+                if side == 'left':
+                    self._lx = 0
+                    self._ly = 0
+                else:
+                    self._rx = 0
+                    self._ry = 0
+                self._flush_gp()
 
-    def _gamepad_action(
+    # ---- 點擊與觸控操作 ----
+
+    def click(
         self,
-        action_name: str,
-        press: bool = False,
-        press_time: float | None = None,
-        release: bool = False,
-    ) -> None:
-        btn_mask, lt, rt = _ACTION_TO_GAMEPAD.get(action_name, (BTN_A, 0, 0))
-        self._send_gamepad_action(btn_mask, lt, rt, press=press, press_time=press_time, release=release)
-
-    def _move_dir(self, d: str, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        if release:
-            with self._gp_lock:
-                self._move_dirs.discard(d)
-                self._update_left_stick_from_dirs()
-                self._flush_gp()
-            return
-        if press:
-            with self._gp_lock:
-                self._move_dirs.add(d)
-                self._update_left_stick_from_dirs()
-                self._flush_gp()
-            if press_time is not None and press_time > 0:
-                time.sleep(press_time)
-                with self._gp_lock:
-                    self._move_dirs.discard(d)
-                    self._update_left_stick_from_dirs()
-                    self._flush_gp()
-            return
-        hold = press_time if (press_time is not None and press_time > 0) else 0.1
-        with self._gp_lock:
-            self._move_dirs.add(d)
-            self._update_left_stick_from_dirs()
-            self._flush_gp()
-        time.sleep(hold)
-        with self._gp_lock:
-            self._move_dirs.discard(d)
-            self._update_left_stick_from_dirs()
-            self._flush_gp()
-
-    # ---- 觸控操作 (VirtualDisplay input -d) ----
-
-    def click(self, pos: Point = None, press_time: float = 0.1, pc_alt: bool = False) -> bool:
+        pos: Point | None = None,
+        press_time: float = 0.06,
+        pc_alt: bool = False,
+        gamepad_key: str | None = None,
+    ) -> bool:
+        if gamepad_key:
+            if gamepad_key == 'compendium':
+                self.btn_press('xbox_lt')
+                time.sleep(0.45)
+                self.set_gamepad_stick('right', -1.0, 0.0)
+                time.sleep(0.25)
+                self.btn_release('xbox_lt')
+                time.sleep(0.05)
+                self.set_gamepad_stick('right', 0.0, 0.0)
+                return True
+            keys = self.gamepad_action_keys.get(gamepad_key)
+            if not keys:
+                log.warning('未設定手柄動作鍵: %s', gamepad_key)
+                return False
+            self.tap_combo(keys)
+            return True
         if pos is None:
             pos = self._last_pos
         x, y = self._clamp_pos(pos)
@@ -372,23 +571,22 @@ class AndroidGamepadController(ZPcController):
         x, y = self._clamp_pos(game_pos)
         self._last_pos = Point(x, y)
 
+    def move_camera(self, x: float, y: float, press_time: float) -> None:
+        self.set_gamepad_stick('right', x, y, press_time=press_time)
+
     def move_mouse_relative(self, dx: float, dy: float):
-        if abs(dx) < 1 and abs(dy) < 1:
+        distance = max(abs(dx), abs(dy))
+        if distance < 1:
             return
-        # 將相對視角位移映射到右搖桿脈衝
-        mag = max(abs(dx), abs(dy))
-        dur = max(0.02, min(0.35, mag / 1200.0))
-        rx = int(max(-_STICK_MAX, min(_STICK_MAX, (dx / max(1.0, mag)) * _STICK_MAX))) if abs(dx) >= 1 else 0
-        ry = int(max(-_STICK_MAX, min(_STICK_MAX, (dy / max(1.0, mag)) * _STICK_MAX))) if abs(dy) >= 1 else 0
-        with self._gp_lock:
-            self._rx = rx
-            self._ry = ry
-            self._flush_gp()
-        time.sleep(dur)
-        with self._gp_lock:
-            self._rx = 0
-            self._ry = 0
-            self._flush_gp()
+        dur = max(0.02, min(0.6, distance / self.turn_distance_per_second))
+        amp = self.turn_stick_amplitude
+        self.set_gamepad_stick('right', (dx / distance) * amp, (dy / distance) * amp, press_time=dur)
+
+    def turn_by_angle_diff(self, angle_diff: float) -> None:
+        if angle_diff == 0:
+            return
+        dur = max(0.02, min(1.5, abs(angle_diff) / self.turn_degrees_per_second))
+        self.set_gamepad_stick('right', -1.0 if angle_diff > 0 else 1.0, 0.0, press_time=dur)
 
     def drag_to(
         self,
@@ -414,81 +612,5 @@ class AndroidGamepadController(ZPcController):
         y2 = max(0, min(self.standard_height - 1, y + dy))
         self._send_cmd(f'SWIPE {x} {y} {x} {y2} 180')
 
-    # ---- 通用按鍵 ----
-
-    def btn_tap(self, key: str, duration: float = 0.05) -> None:
-        k = (key or '').strip().lower()
-        if k in ('w', 'a', 's', 'd'):
-            self._move_dir(k, press_time=duration)
-            return
-        btn_mask, lt, rt = _KEY_TO_GAMEPAD.get(k, (BTN_A, 0, 0))
-        self._send_gamepad_action(btn_mask, lt, rt, press_time=duration)
-
-    def btn_press(self, key: str, press_time: float | None = None) -> None:
-        k = (key or '').strip().lower()
-        if k in ('w', 'a', 's', 'd'):
-            self._move_dir(k, press=True, press_time=press_time)
-            return
-        btn_mask, lt, rt = _KEY_TO_GAMEPAD.get(k, (BTN_A, 0, 0))
-        self._send_gamepad_action(btn_mask, lt, rt, press=True, press_time=press_time)
-
-    def btn_release(self, key: str) -> None:
-        k = (key or '').strip().lower()
-        if k in ('w', 'a', 's', 'd'):
-            self._move_dir(k, release=True)
-            return
-        btn_mask, lt, rt = _KEY_TO_GAMEPAD.get(k, (BTN_A, 0, 0))
-        self._send_gamepad_action(btn_mask, lt, rt, release=True)
-
     def input_str(self, to_input: str, interval: float = 0.1) -> None:
-        log.debug('AndroidGamepadController 略過文字輸入: %s', to_input)
-
-    # ---- ZZZ 遊戲動作覆寫為手把輸入 ----
-
-    def dodge(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('dodge', press, press_time, release)
-
-    def switch_next(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('switch_next', press, press_time, release)
-
-    def switch_prev(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('switch_prev', press, press_time, release)
-
-    def switch_backup(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('switch_backup', press, press_time, release)
-
-    def normal_attack(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('normal_attack', press, press_time, release)
-
-    def special_attack(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('special_attack', press, press_time, release)
-
-    def ultimate(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('ultimate', press, press_time, release)
-
-    def chain_left(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('chain_left', press, press_time, release)
-
-    def chain_right(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('chain_right', press, press_time, release)
-
-    def move_w(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._move_dir('w', press, press_time, release)
-
-    def move_s(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._move_dir('s', press, press_time, release)
-
-    def move_a(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._move_dir('a', press, press_time, release)
-
-    def move_d(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._move_dir('d', press, press_time, release)
-
-    def interact(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('interact', press, press_time, release)
-
-    def lock(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('lock', press, press_time, release)
-
-    def chain_cancel(self, press: bool = False, press_time: float | None = None, release: bool = False) -> None:
-        self._gamepad_action('chain_cancel', press, press_time, release)
+        log.debug('AndroidGamepadController 略過鍵盤文字輸入: %s', to_input)

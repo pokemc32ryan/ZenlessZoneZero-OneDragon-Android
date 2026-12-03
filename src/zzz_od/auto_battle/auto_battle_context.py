@@ -86,6 +86,8 @@ class AutoBattleContext:
 
         # 自动释放终结技开关
         self.auto_ultimate_enabled: bool = True  # 是否在终结技可用时自动释放
+        # 玩法临时提供同一普攻区域内的图标变体，结束时由调用方恢复。
+        self.normal_attack_template_variants: tuple[tuple[str, str], ...] = ()
 
         # 按键禁用状态的首次识别时间 禁用期间不刷新 用于判断已经禁用了多久
         self._btn_ban_first_time: dict[str, float] = {}
@@ -1074,7 +1076,14 @@ class AutoBattleContext:
             screen, self.area_btn_normal.rect, 'battle', 'btn_normal_attack',
             threshold=0.9,
         )
-        return mrl.max is not None
+        if mrl.max is not None:
+            return True
+        return any(
+            self.ctx.tm.crop_and_match_template(
+                screen, self.area_btn_normal.rect, sub_dir, template_id, threshold=0.9,
+            ).max is not None
+            for sub_dir, template_id in self.normal_attack_template_variants
+        )
 
     def check_btn_ban(self, screen: MatLike,
                       ban_check_list: list[tuple[str, ScreenArea, str]]) -> dict[str, bool]:

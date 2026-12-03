@@ -8,7 +8,12 @@ object AssetExtractor {
     fun ensureExtracted(context: Context): File {
         val workDir = File(context.filesDir, "onedragon")
         val stamp = File(workDir, ".version_${BuildConfig.VERSION_CODE}")
-        if (stamp.exists() && File(workDir, "assets").exists() && File(workDir, "config").exists()) {
+        if (stamp.exists()
+            && File(workDir, "assets/game_data/platform/ios_gamepad").exists()
+            && File(workDir, "assets/template/ios_gamepad").exists()
+            && File(workDir, "assets/template/ios_trigrams").exists()
+            && File(workDir, "config").exists()
+        ) {
             return workDir
         }
         workDir.mkdirs()

@@ -13,6 +13,10 @@ namespace {
 std::mutex g_mutex;
 int g_uinput_fd = -1;
 int g_last_buttons = 0;
+int g_last_lt_btn = 0;
+int g_last_rt_btn = 0;
+int g_last_hatx = 0;
+int g_last_haty = 0;
 
 struct ButtonBit {
     int mask;
@@ -78,6 +82,12 @@ Java_com_zzz_onedragon_deviceservice_Main_nativeGamepadInit(JNIEnv* /*env*/, jcl
     for (const auto& btn : kButtonMap) {
         ioctl(fd, UI_SET_KEYBIT, btn.code);
     }
+    ioctl(fd, UI_SET_KEYBIT, BTN_TL2);
+    ioctl(fd, UI_SET_KEYBIT, BTN_TR2);
+    ioctl(fd, UI_SET_KEYBIT, BTN_DPAD_UP);
+    ioctl(fd, UI_SET_KEYBIT, BTN_DPAD_DOWN);
+    ioctl(fd, UI_SET_KEYBIT, BTN_DPAD_LEFT);
+    ioctl(fd, UI_SET_KEYBIT, BTN_DPAD_RIGHT);
 
     const int abs_axes[] = {
         ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y
@@ -117,6 +127,10 @@ Java_com_zzz_onedragon_deviceservice_Main_nativeGamepadInit(JNIEnv* /*env*/, jcl
 
     g_uinput_fd = fd;
     g_last_buttons = 0;
+    g_last_lt_btn = 0;
+    g_last_rt_btn = 0;
+    g_last_hatx = 0;
+    g_last_haty = 0;
 
     // Emit neutral state
     emit_event(fd, EV_ABS, ABS_X, 0);
@@ -160,14 +174,41 @@ Java_com_zzz_onedragon_deviceservice_Main_nativeGamepadSetState(
     }
     g_last_buttons = buttons;
 
+    int lt_btn = (lt >= 128) ? 1 : 0;
+    if (lt_btn != g_last_lt_btn) {
+        emit_event(g_uinput_fd, EV_KEY, BTN_TL2, lt_btn);
+        g_last_lt_btn = lt_btn;
+    }
+    int rt_btn = (rt >= 128) ? 1 : 0;
+    if (rt_btn != g_last_rt_btn) {
+        emit_event(g_uinput_fd, EV_KEY, BTN_TR2, rt_btn);
+        g_last_rt_btn = rt_btn;
+    }
+
     emit_event(g_uinput_fd, EV_ABS, ABS_X, clamp_int(lx, -32768, 32767));
     emit_event(g_uinput_fd, EV_ABS, ABS_Y, clamp_int(ly, -32768, 32767));
     emit_event(g_uinput_fd, EV_ABS, ABS_RX, clamp_int(rx, -32768, 32767));
     emit_event(g_uinput_fd, EV_ABS, ABS_RY, clamp_int(ry, -32768, 32767));
     emit_event(g_uinput_fd, EV_ABS, ABS_Z, clamp_int(lt, 0, 255));
     emit_event(g_uinput_fd, EV_ABS, ABS_RZ, clamp_int(rt, 0, 255));
-    emit_event(g_uinput_fd, EV_ABS, ABS_HAT0X, clamp_int(hatx, -1, 1));
-    emit_event(g_uinput_fd, EV_ABS, ABS_HAT0Y, clamp_int(haty, -1, 1));
+    int hx = clamp_int(hatx, -1, 1);
+    int hy = clamp_int(haty, -1, 1);
+    if (hx != g_last_hatx) {
+        if (g_last_hatx == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_LEFT, 0);
+        if (g_last_hatx == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_RIGHT, 0);
+        if (hx == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_LEFT, 1);
+        if (hx == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_RIGHT, 1);
+        g_last_hatx = hx;
+    }
+    if (hy != g_last_haty) {
+        if (g_last_haty == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_UP, 0);
+        if (g_last_haty == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_DOWN, 0);
+        if (hy == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_UP, 1);
+        if (hy == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_DOWN, 1);
+        g_last_haty = hy;
+    }
+    emit_event(g_uinput_fd, EV_ABS, ABS_HAT0X, hx);
+    emit_event(g_uinput_fd, EV_ABS, ABS_HAT0Y, hy);
     emit_event(g_uinput_fd, EV_SYN, SYN_REPORT, 0);
     return 0;
 }

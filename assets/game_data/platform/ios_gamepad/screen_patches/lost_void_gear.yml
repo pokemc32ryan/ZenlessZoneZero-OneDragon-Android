@@ -1,0 +1,27 @@
+screen_id: lost_void_gear
+area_patches:
+  文本-详情:
+    lcs_percent: 0.7
+    pc_rect:
+    - 220
+    - 25
+    - 295
+    - 85
+added_areas:
+- area_name: 手柄-初始武备确认
+  area_type: none
+  pc_rect:
+  - 550
+  - 420
+  - 1370
+  - 780
+- area_name: 手柄-已携带标记
+  area_type: template
+  pc_rect:
+  - 190
+  - 892
+  - 1740
+  - 1072
+  template_sub_dir: ios_gamepad
+  template_id: lost_void_gear_equipped
+  template_match_threshold: 0.85

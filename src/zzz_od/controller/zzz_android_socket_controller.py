@@ -196,7 +196,8 @@ class AndroidSocketController(ZPcController):
         y = max(0, min(self.standard_height - 1, int(round(pos.y))))
         return x, y
 
-    def click(self, pos: Point = None, press_time: float = 0.1, pc_alt: bool = False) -> bool:
+    def click(self, pos: Point = None, press_time: float = 0.1, pc_alt: bool = False,
+              gamepad_key: str | None = None) -> bool:
         alt_pressed = False
         try:
             if pc_alt:

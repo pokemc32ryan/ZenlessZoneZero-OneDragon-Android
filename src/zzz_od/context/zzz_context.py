@@ -5,15 +5,43 @@ from functools import cached_property
 from one_dragon.base.operation.one_dragon_context import OneDragonContext
 
 
+class _AndroidGamepadTurnConfig:
+    """相容 Aurxs operation/gamepad 的轉向參數設定。"""
+
+    def __init__(self) -> None:
+        self.turn_distance_per_second: float = 800.0
+        self.turn_degrees_per_second: float = 120.0
+        self.turn_stick_amplitude: float = 1.0
+        self.menu_action_interval_ms: int = 150
+        self.turn_calibrated: bool = True
+        self.resource_profile: str = 'ios_gamepad'
+
+
 class ZContext(OneDragonContext):
 
     def __init__(self,):
 
         OneDragonContext.__init__(self)
 
+        import os
+        import sys
+        self.macos_config = _AndroidGamepadTurnConfig()
+        self.macos_resume_store_refreshed: bool = False
+        if (
+            (sys.platform == 'android' or hasattr(sys, 'getandroidapilevel') or os.environ.get('ZZZ_ANDROID_SOCKET') == '1')
+            and os.environ.get('ZZZ_CONTROL_MODE', 'gamepad').strip().lower() != 'socket'
+        ):
+            from one_dragon.base.screen.profile_screen_context import ProfileScreenContext
+            self.screen_loader = ProfileScreenContext('ios_gamepad', defer_missing_screens=True)
+
         # 后续所有用到自动战斗的 都统一设置到这个里面
         from zzz_od.auto_battle.auto_battle_context import AutoBattleContext
         self.auto_battle_context: AutoBattleContext = AutoBattleContext(self)
+
+    @property
+    def is_android_gamepad_mode(self) -> bool:
+        from zzz_od.controller.zzz_android_gamepad_controller import AndroidGamepadController
+        return isinstance(self.controller, AndroidGamepadController)
 
     #------------------- 需要懒加载的都使用 @cached_property -------------------#
 
@@ -125,6 +153,10 @@ class ZContext(OneDragonContext):
                 self.controller.cleanup_after_app_shutdown()
             control_mode = os.environ.get('ZZZ_CONTROL_MODE', 'gamepad').strip().lower()
             if control_mode == 'socket':
+                from one_dragon.base.screen.screen_loader import ScreenContext
+                if type(self.screen_loader) is not ScreenContext:
+                    self.screen_loader = ScreenContext()
+                    self.screen_loader.reload()
                 from zzz_od.controller.zzz_android_socket_controller import AndroidSocketController
                 self.controller = AndroidSocketController(
                     game_config=self.game_config,
@@ -132,6 +164,10 @@ class ZContext(OneDragonContext):
                     standard_height=self.project_config.screen_standard_height,
                 )
             else:
+                from one_dragon.base.screen.profile_screen_context import ProfileScreenContext
+                if not isinstance(self.screen_loader, ProfileScreenContext):
+                    self.screen_loader = ProfileScreenContext('ios_gamepad', defer_missing_screens=True)
+                    self.screen_loader.reload()
                 from zzz_od.controller.zzz_android_gamepad_controller import AndroidGamepadController
                 self.controller = AndroidGamepadController(
                     game_config=self.game_config,
@@ -154,6 +190,8 @@ class ZContext(OneDragonContext):
             self.controller.set_window_title(self._get_win_title())
 
     def init_for_application(self) -> None:
+        if not self.screen_loader._id_2_screen:
+            self.screen_loader.reload()
         self.map_service.reload()  # 传送需要用的数据
         self.compendium_service.reload()  # 快捷手册
         self.auto_battle_context.init_screen_area()  # 自动战斗相关的区域 依赖 ScreenLoader

@@ -1,0 +1,72 @@
+screen_id: menu
+added_areas:
+- area_name: 手柄-确认弹窗
+  area_type: none
+  pc_rect:
+  - 600
+  - 460
+  - 1300
+  - 760
+- area_name: 手柄-确认按钮
+  area_type: none
+  pc_rect:
+  - 960
+  - 585
+  - 1255
+  - 665
+- area_name: 手柄-底部应用
+  area_type: none
+  pc_rect:
+  - 250
+  - 905
+  - 1645
+  - 1065
+- area_name: 手柄-兑换码标题
+  area_type: none
+  pc_rect:
+  - 635
+  - 330
+  - 815
+  - 418
+- area_name: 手柄-兑换码字段
+  area_type: none
+  pc_rect:
+  - 750
+  - 548
+  - 1130
+  - 604
+- area_name: 手柄-兑换码字段焦点
+  area_type: none
+  pc_rect:
+  - 670
+  - 515
+  - 1250
+  - 635
+- area_name: 手柄-兑换按钮焦点
+  area_type: none
+  pc_rect:
+  - 795
+  - 660
+  - 1120
+  - 765
+- area_name: 手柄-兑换粘贴提示
+  area_type: none
+  pc_rect:
+  - 775
+  - 790
+  - 888
+  - 850
+- area_name: 手柄-兑换结果
+  area_type: none
+  pc_rect:
+  - 500
+  - 260
+  - 1420
+  - 792
+- area_name: 手柄-兑换顶部结果
+  area_type: none
+  pc_rect:
+  - 420
+  - 46
+  - 1500
+  - 284
