@@ -813,6 +813,8 @@ private fun VirtualDisplayTab(
                 .padding(8.dp)
                 .verticalScroll(logScrollState)
         )
+
+        VirtualGamepadPanel()
     }
 }
 
@@ -1175,6 +1177,8 @@ private fun SettingsAndLogsTab(
                         .padding(8.dp)
                         .verticalScroll(scrollState)
                 )
+
+                VirtualGamepadPanel()
             }
         }
 

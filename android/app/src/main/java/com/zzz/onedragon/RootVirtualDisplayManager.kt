@@ -166,6 +166,25 @@ object RootVirtualDisplayManager {
         }
     }
 
+    private val gpExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun sendGamepadState(
+        buttons: Int,
+        hatX: Int,
+        hatY: Int,
+        lx: Int,
+        ly: Int,
+        rx: Int,
+        ry: Int,
+        lt: Int,
+        rt: Int,
+    ) {
+        val cmd = "GP $buttons $hatX $hatY $lx $ly $rx $ry $lt $rt"
+        gpExecutor.execute {
+            sendLine(FRAME_PORT, cmd)
+        }
+    }
+
     private fun sendLine(port: Int, line: String): String? {
         return try {
             Socket().use { s ->
