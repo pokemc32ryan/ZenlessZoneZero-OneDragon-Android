@@ -11,6 +11,10 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.InputEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 
 import java.io.BufferedReader;
@@ -79,6 +83,129 @@ public final class Main {
                 }
             }
             cleanup();
+        }
+    }
+
+    private static Object sInputManager = null;
+    private static Method sInjectInputEvent = null;
+    private static Method sSetDisplayId = null;
+
+    @SuppressLint("PrivateApi")
+    private static void ensureInputInjector() throws Exception {
+        if (sInjectInputEvent != null && sInputManager != null) return;
+        Class<?> imClass = Class.forName("android.hardware.input.InputManager");
+        Method getInstance = imClass.getDeclaredMethod("getInstance");
+        sInputManager = getInstance.invoke(null);
+        sInjectInputEvent = imClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+        sInjectInputEvent.setAccessible(true);
+        sSetDisplayId = MotionEvent.class.getMethod("setDisplayId", int.class);
+    }
+
+    private static void injectMotion(MotionEvent ev) throws Exception {
+        ensureInputInjector();
+        sSetDisplayId.invoke(ev, sDisplayId);
+        sInjectInputEvent.invoke(sInputManager, ev, 2);
+    }
+
+    private static void injectTouchTap(float x, float y, int holdMs) throws Exception {
+        long downTime = SystemClock.uptimeMillis();
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[1];
+        props[0] = new MotionEvent.PointerProperties();
+        props[0].id = 0;
+        props[0].toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[1];
+        coords[0] = new MotionEvent.PointerCoords();
+        coords[0].x = x;
+        coords[0].y = y;
+        coords[0].pressure = 1.0f;
+        coords[0].size = 1.0f;
+        coords[0].touchMajor = 12.0f;
+        coords[0].touchMinor = 12.0f;
+
+        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        try {
+            injectMotion(down);
+        } finally {
+            down.recycle();
+        }
+        int half = Math.max(20, holdMs / 2);
+        Thread.sleep(half);
+        long moveTime = SystemClock.uptimeMillis();
+        MotionEvent move = MotionEvent.obtain(downTime, moveTime, MotionEvent.ACTION_MOVE, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        try {
+            injectMotion(move);
+        } finally {
+            move.recycle();
+        }
+        Thread.sleep(half);
+        long upTime = SystemClock.uptimeMillis();
+        MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        try {
+            injectMotion(up);
+        } finally {
+            up.recycle();
+        }
+    }
+
+    private static void injectMouseClick(float x, float y, int holdMs) throws Exception {
+        long t0 = SystemClock.uptimeMillis();
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[1];
+        props[0] = new MotionEvent.PointerProperties();
+        props[0].id = 0;
+        props[0].toolType = MotionEvent.TOOL_TYPE_MOUSE;
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[1];
+        coords[0] = new MotionEvent.PointerCoords();
+        coords[0].x = x;
+        coords[0].y = y;
+        coords[0].pressure = 1.0f;
+        coords[0].size = 1.0f;
+
+        MotionEvent hover = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_HOVER_MOVE, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        try {
+            injectMotion(hover);
+        } finally {
+            hover.recycle();
+        }
+        Thread.sleep(30);
+        long downTime = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 1, props, coords,
+                0, MotionEvent.BUTTON_PRIMARY, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        try {
+            injectMotion(down);
+        } finally {
+            down.recycle();
+        }
+        Method setActionButton = MotionEvent.class.getMethod("setActionButton", int.class);
+        MotionEvent press = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_BUTTON_PRESS, 1, props, coords,
+                0, MotionEvent.BUTTON_PRIMARY, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        try {
+            setActionButton.invoke(press, MotionEvent.BUTTON_PRIMARY);
+            injectMotion(press);
+        } finally {
+            press.recycle();
+        }
+        if (holdMs > 0) {
+            Thread.sleep(holdMs);
+        }
+        long upTime = SystemClock.uptimeMillis();
+        MotionEvent release = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_BUTTON_RELEASE, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        try {
+            setActionButton.invoke(release, MotionEvent.BUTTON_PRIMARY);
+            injectMotion(release);
+        } finally {
+            release.recycle();
+        }
+        MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, 1, props, coords,
+                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        try {
+            injectMotion(up);
+        } finally {
+            up.recycle();
         }
     }
 
@@ -324,17 +451,30 @@ public final class Main {
                         try {
                             int tx = Integer.parseInt(parts[0]);
                             int ty = Integer.parseInt(parts[1]);
-                            Process tp = new ProcessBuilder(
-                                    "input", "-d", String.valueOf(sDisplayId),
-                                    "tap", String.valueOf(tx), String.valueOf(ty)
-                            ).redirectErrorStream(true).start();
-                            int code = tp.waitFor();
-                            resp = code == 0 ? ("OK tapped " + tx + " " + ty + "\n") : ("ERR tap exit=" + code + "\n");
+                            injectTouchTap(tx, ty, 50);
+                            resp = "OK tapped " + tx + " " + ty + "\n";
                         } catch (Exception e) {
                             resp = "ERR " + e.getMessage() + "\n";
                         }
                     } else {
                         resp = "ERR invalid TAP or no display\n";
+                    }
+                    out.write(resp.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } else if (cmd.startsWith("MCLICK ")) {
+                    String[] parts = cmd.substring(7).trim().split("\\s+");
+                    String resp;
+                    if (parts.length >= 2 && sDisplayId > 0) {
+                        try {
+                            int tx = Integer.parseInt(parts[0]);
+                            int ty = Integer.parseInt(parts[1]);
+                            injectMouseClick(tx, ty, 50);
+                            resp = "OK mclicked " + tx + " " + ty + "\n";
+                        } catch (Exception e) {
+                            resp = "ERR " + e.getMessage() + "\n";
+                        }
+                    } else {
+                        resp = "ERR invalid MCLICK or no display\n";
                     }
                     out.write(resp.getBytes(StandardCharsets.UTF_8));
                     out.flush();
