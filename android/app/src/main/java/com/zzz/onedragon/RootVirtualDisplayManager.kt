@@ -145,6 +145,28 @@ object RootVirtualDisplayManager {
         }
     }
 
+    private val keyExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun sendInputKey(name: String, mode: String = "tap", durationMs: Int = 80) {
+        keyExecutor.execute {
+            try {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(HOST, INPUT_PORT), 1000)
+                    s.soTimeout = 1500
+                    val br = BufferedReader(InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))
+                    val greeting = br.readLine() ?: return@execute
+                    if (!greeting.startsWith("READY")) return@execute
+                    val out = s.getOutputStream()
+                    val cmd = if (mode == "tap") "key $name tap $durationMs\n" else "key $name $mode\n"
+                    out.write(cmd.toByteArray(StandardCharsets.UTF_8))
+                    out.flush()
+                    br.readLine()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun sendLine(port: Int, line: String): String? {
         return try {
             Socket().use { s ->
