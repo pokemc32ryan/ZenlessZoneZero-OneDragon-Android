@@ -3,6 +3,7 @@ package com.zzz.onedragon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,12 +104,15 @@ fun VirtualGamepadPanel(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("虛擬手柄", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE4E6EE))
-            TextButton(
-                onClick = { expanded = !expanded },
-                modifier = Modifier.height(28.dp)
-            ) {
-                Text(if (expanded) "收起" else "展開", fontSize = 11.sp)
-            }
+            Text(
+                text = if (expanded) "收起" else "展開",
+                fontSize = 12.sp,
+                color = Color(0xFF9C8CFF),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
 
         if (!expanded) return@Column
