@@ -28,7 +28,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chaquo.python.Python
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +71,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private object TaskRuntimeState {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    var isRunning by mutableStateOf(false)
+    var isPaused by mutableStateOf(false)
+    var runningLabel by mutableStateOf("")
+    var logs by mutableStateOf("準備就緒。\n")
+}
+
 @Composable
 fun OneDragonMainApp(
     activity: ComponentActivity,
@@ -92,9 +102,10 @@ fun OneDragonMainApp(
     var instances by remember { mutableStateOf<List<InstanceItem>>(emptyList()) }
     var gameRegion by remember { mutableStateOf("os") }
 
-    var isRunningTask by remember { mutableStateOf(false) }
-    var runningLabel by remember { mutableStateOf("") }
-    var logs by remember { mutableStateOf("準備就緒。\n") }
+    var isRunningTask by remember { mutableStateOf(TaskRuntimeState.isRunning) }
+    var isPausedTask by remember { mutableStateOf(TaskRuntimeState.isPaused) }
+    var runningLabel by remember { mutableStateOf(TaskRuntimeState.runningLabel) }
+    var logs by remember { mutableStateOf(TaskRuntimeState.logs) }
     var snackMsg by remember { mutableStateOf<String?>(null) }
 
     var livePreviewEnabled by remember { mutableStateOf(true) }
@@ -103,8 +114,10 @@ fun OneDragonMainApp(
     var gameSettings by remember { mutableStateOf<JSONArray>(JSONArray()) }
 
     fun appendLog(msg: String) {
-        val next = logs + msg + "\n"
-        logs = if (next.length > 16000) next.takeLast(12000) else next
+        val next = TaskRuntimeState.logs + msg + "\n"
+        val trimmed = if (next.length > 16000) next.takeLast(12000) else next
+        TaskRuntimeState.logs = trimmed
+        logs = trimmed
     }
 
     suspend fun loadPythonData(workDir: String) {
@@ -190,14 +203,15 @@ fun OneDragonMainApp(
         }
     }
 
-    // 即時輪詢 Python 日誌
+    // 即時輪詢 Python 日誌與運行狀態 (避免 Activity 重建或切背景後按鈕消失)
     LaunchedEffect(workDirPath) {
         if (workDirPath == null) return@LaunchedEffect
         while (true) {
             delay(800)
-            val newLines = withContext(Dispatchers.IO) {
-                try {
-                    val raw = Python.getInstance().getModule("zzz_od.android_entry").callAttr("poll_logs").toString()
+            val (newLines, runState) = withContext(Dispatchers.IO) {
+                val mod = Python.getInstance().getModule("zzz_od.android_entry")
+                val lines = try {
+                    val raw = mod.callAttr("poll_logs").toString()
                     val arr = JSONArray(raw)
                     buildList {
                         for (i in 0 until arr.length()) add(arr.getString(i))
@@ -205,9 +219,26 @@ fun OneDragonMainApp(
                 } catch (_: Throwable) {
                     emptyList()
                 }
+                val stateObj = try {
+                    JSONObject(mod.callAttr("get_run_state").toString())
+                } catch (_: Throwable) {
+                    null
+                }
+                lines to stateObj
             }
             if (newLines.isNotEmpty()) {
                 appendLog(newLines.joinToString("\n"))
+            }
+            if (runState != null) {
+                val pyRunning = runState.optBoolean("running", false)
+                val pyPaused = runState.optBoolean("paused", false)
+                val pyLabel = runState.optString("label", "")
+                TaskRuntimeState.isRunning = pyRunning
+                TaskRuntimeState.isPaused = pyPaused
+                if (pyLabel.isNotEmpty()) TaskRuntimeState.runningLabel = pyLabel
+                isRunningTask = pyRunning
+                isPausedTask = pyPaused
+                runningLabel = TaskRuntimeState.runningLabel
             }
         }
     }
@@ -249,11 +280,15 @@ fun OneDragonMainApp(
             snackMsg = "資源尚未解壓完成，請稍候"
             return
         }
+        TaskRuntimeState.isRunning = true
+        TaskRuntimeState.isPaused = false
+        TaskRuntimeState.runningLabel = label
         isRunningTask = true
+        isPausedTask = false
         runningLabel = label
         appendLog("▶ 開始執行：$label")
         OneDragonForegroundService.start(activity, label)
-        scope.launch(Dispatchers.IO) {
+        TaskRuntimeState.appScope.launch {
             try {
                 val res = block(dir)
                 withContext(Dispatchers.Main) {
@@ -266,7 +301,11 @@ fun OneDragonMainApp(
             } finally {
                 OneDragonForegroundService.stop(activity)
                 withContext(Dispatchers.Main) {
+                    TaskRuntimeState.isRunning = false
+                    TaskRuntimeState.isPaused = false
+                    TaskRuntimeState.runningLabel = ""
                     isRunningTask = false
+                    isPausedTask = false
                     runningLabel = ""
                 }
             }
@@ -315,22 +354,58 @@ fun OneDragonMainApp(
                 .padding(innerPadding)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("絕區零一條龍 Android", style = MaterialTheme.typography.titleLarge)
-                if (isRunningTask) {
-                    FilledTonalButton(
-                        onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                try {
-                                    Python.getInstance().getModule("zzz_od.android_entry").callAttr("stop_current")
-                                } catch (_: Throwable) {}
+            Text("絕區零一條龍 Android", style = MaterialTheme.typography.titleLarge)
+
+            if (isRunningTask) {
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isPausedTask) "⏸ 已暫停：$runningLabel" else "▶ 執行中：$runningLabel",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    try {
+                                        val res = JSONObject(
+                                            Python.getInstance().getModule("zzz_od.android_entry")
+                                                .callAttr("toggle_pause_resume").toString()
+                                        )
+                                        val paused = res.optBoolean("paused", false)
+                                        withContext(Dispatchers.Main) {
+                                            TaskRuntimeState.isPaused = paused
+                                            isPausedTask = paused
+                                        }
+                                    } catch (_: Throwable) {}
+                                }
                             }
-                        }
-                    ) { Text("停止：$runningLabel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { Text(if (isPausedTask) "繼續 (F9)" else "暫停 (F9)", fontSize = 12.sp) }
+                        Button(
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
+                            onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    try {
+                                        Python.getInstance().getModule("zzz_od.android_entry").callAttr("stop_current")
+                                    } catch (_: Throwable) {}
+                                }
+                            }
+                        ) { Text("停止 (F10)", fontSize = 12.sp, color = Color.White) }
+                    }
                 }
             }
 
@@ -352,7 +427,10 @@ fun OneDragonMainApp(
                     previewBmp = previewBmp,
                     livePreviewEnabled = livePreviewEnabled,
                     logs = logs,
-                    onClearLogs = { logs = "" },
+                    onClearLogs = {
+                        TaskRuntimeState.logs = ""
+                        logs = ""
+                    },
                     onToggleLivePreview = { livePreviewEnabled = !livePreviewEnabled },
                     onTapPreview = { x1920, y1080 ->
                         scope.launch(Dispatchers.IO) {
@@ -571,7 +649,10 @@ fun OneDragonMainApp(
                         }
                     },
                     onLog = { appendLog(it) },
-                    onClearLogs = { logs = "" }
+                    onClearLogs = {
+                        TaskRuntimeState.logs = ""
+                        logs = ""
+                    }
                 )
             }
 

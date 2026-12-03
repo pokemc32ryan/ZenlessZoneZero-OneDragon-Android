@@ -905,6 +905,7 @@ def update_game_setting(work_dir: str, key: str, value_json: str) -> str:
 
 
 _stop_requested = False
+_current_task_label = ''
 
 
 def _send_vd_tap(x: int, y: int) -> bool:
@@ -970,45 +971,53 @@ def _ensure_entered_game(ctx) -> bool:
 
 
 def run_app(work_dir: str, app_id: str, loop: bool = False) -> str:
-    global _stop_requested
+    global _stop_requested, _current_task_label
     import time
     _stop_requested = False
     ctx = init_context(work_dir)
     factories = {f.app_id: f for f in _get_factories(ctx)}
     f = factories.get(app_id)
     group_id = 'one_dragon' if (f is not None and f.default_group) else app_id
+    _current_task_label = f.app_name if f is not None else app_id
     runs = 0
     ok = True
-    while True:
-        if _stop_requested:
-            break
-        ok = ctx.run_context.run_application(
-            app_id=app_id,
-            instance_idx=ctx.current_instance_idx,
-            group_id=group_id,
-        )
-        runs += 1
-        if not loop or _stop_requested or not ok:
-            break
-        time.sleep(1.0)
+    try:
+        while True:
+            if _stop_requested:
+                break
+            ok = ctx.run_context.run_application(
+                app_id=app_id,
+                instance_idx=ctx.current_instance_idx,
+                group_id=group_id,
+            )
+            runs += 1
+            if not loop or _stop_requested or not ok:
+                break
+            time.sleep(1.0)
+    finally:
+        _current_task_label = ''
     return json.dumps({'ok': bool(ok), 'app_id': app_id, 'runs': runs}, ensure_ascii=False)
 
 
 def run_one_dragon(work_dir: str) -> str:
-    global _stop_requested
+    global _stop_requested, _current_task_label
     _stop_requested = False
     ctx = init_context(work_dir)
-    entered = _ensure_entered_game(ctx)
-    if _stop_requested:
-        return json.dumps({'ok': False, 'stopped': True}, ensure_ascii=False)
-    if not entered:
-        return json.dumps({'ok': False, 'error': '未能進入遊戲（仍停留在啟動/登入畫面）'}, ensure_ascii=False)
-    ok = ctx.run_context.run_application(
-        app_id='one_dragon',
-        instance_idx=ctx.current_instance_idx,
-        group_id='one_dragon',
-    )
-    return json.dumps({'ok': bool(ok)}, ensure_ascii=False)
+    _current_task_label = '一條龍日常'
+    try:
+        entered = _ensure_entered_game(ctx)
+        if _stop_requested:
+            return json.dumps({'ok': False, 'stopped': True}, ensure_ascii=False)
+        if not entered:
+            return json.dumps({'ok': False, 'error': '未能進入遊戲（仍停留在啟動/登入畫面）'}, ensure_ascii=False)
+        ok = ctx.run_context.run_application(
+            app_id='one_dragon',
+            instance_idx=ctx.current_instance_idx,
+            group_id='one_dragon',
+        )
+        return json.dumps({'ok': bool(ok)}, ensure_ascii=False)
+    finally:
+        _current_task_label = ''
 
 
 def stop_current() -> str:
@@ -1018,6 +1027,29 @@ def stop_current() -> str:
         _active_ctx.run_context.stop_running()
         return json.dumps({'ok': True})
     return json.dumps({'ok': False, 'reason': 'no active context'})
+
+
+def toggle_pause_resume() -> str:
+    if _active_ctx is not None:
+        _active_ctx.run_context.switch_context_pause_and_run()
+        return json.dumps({
+            'ok': True,
+            'paused': bool(_active_ctx.run_context.is_context_pause),
+        })
+    return json.dumps({'ok': False, 'paused': False})
+
+
+def get_run_state() -> str:
+    if _active_ctx is not None:
+        rc = _active_ctx.run_context
+        running = bool(rc.is_context_running or rc.is_context_pause or _current_task_label)
+        paused = bool(rc.is_context_pause)
+        return json.dumps({
+            'running': running,
+            'paused': paused,
+            'label': _current_task_label,
+        }, ensure_ascii=False)
+    return json.dumps({'running': False, 'paused': False, 'label': ''})
 
 
 def self_test_all(work_dir: str) -> str:
