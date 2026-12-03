@@ -18,3 +18,7 @@ target_link_libraries(zzz_desktop_mode
     ${log-lib}
     dl
 )
+
+add_library(uinput_gamepad SHARED
+    uinput_gamepad.cpp
+)

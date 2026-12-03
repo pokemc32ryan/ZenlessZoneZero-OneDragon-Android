@@ -341,6 +341,31 @@ def poll_logs() -> str:
         return json.dumps(lines, ensure_ascii=False)
 
 
+def _control_mode_file(work_dir: str) -> str:
+    return os.path.join(work_dir, 'config', 'android_control_mode.txt')
+
+
+def _load_control_mode(work_dir: str) -> str:
+    path = _control_mode_file(work_dir)
+    try:
+        if os.path.isfile(path):
+            val = open(path, 'r', encoding='utf-8').read().strip().lower()
+            if val in ('gamepad', 'socket'):
+                return val
+    except Exception:
+        pass
+    return 'gamepad'
+
+
+def _save_control_mode(work_dir: str, mode: str) -> str:
+    val = 'socket' if str(mode).strip().lower() == 'socket' else 'gamepad'
+    os.makedirs(os.path.join(work_dir, 'config'), exist_ok=True)
+    with open(_control_mode_file(work_dir), 'w', encoding='utf-8') as f:
+        f.write(val)
+    os.environ['ZZZ_CONTROL_MODE'] = val
+    return val
+
+
 def init_context(work_dir: str):
     global _active_ctx
     with _ctx_lock:
@@ -349,6 +374,7 @@ def init_context(work_dir: str):
 
         _install_desktop_shims()
         os.environ['ZZZ_ANDROID_SOCKET'] = '1'
+        os.environ['ZZZ_CONTROL_MODE'] = _load_control_mode(work_dir)
         from one_dragon.utils import os_utils
         os_utils.set_work_dir(work_dir)
         _ensure_log_handler()
@@ -501,12 +527,16 @@ def get_settings(work_dir: str) -> str:
         'instances': instances,
         'current_instance_idx': ctx.current_instance_idx,
         'game_region': ctx.game_account_config.game_region,
+        'control_mode': os.environ.get('ZZZ_CONTROL_MODE', _load_control_mode(work_dir)),
     }, ensure_ascii=False)
 
 
 def update_settings(work_dir: str, payload_json: str) -> str:
     ctx = init_context(work_dir)
     data = json.loads(payload_json)
+    if 'control_mode' in data:
+        _save_control_mode(work_dir, str(data['control_mode']))
+        ctx.init_controller()
     if 'instance_idx' in data:
         idx = int(data['instance_idx'])
         if idx != ctx.current_instance_idx:

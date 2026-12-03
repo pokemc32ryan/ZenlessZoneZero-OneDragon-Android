@@ -123,12 +123,21 @@ class ZContext(OneDragonContext):
         if sys.platform == 'android' or hasattr(sys, 'getandroidapilevel') or os.environ.get('ZZZ_ANDROID_SOCKET') == '1':
             if self.controller is not None:
                 self.controller.cleanup_after_app_shutdown()
-            from zzz_od.controller.zzz_android_socket_controller import AndroidSocketController
-            self.controller = AndroidSocketController(
-                game_config=self.game_config,
-                standard_width=self.project_config.screen_standard_width,
-                standard_height=self.project_config.screen_standard_height,
-            )
+            control_mode = os.environ.get('ZZZ_CONTROL_MODE', 'gamepad').strip().lower()
+            if control_mode == 'socket':
+                from zzz_od.controller.zzz_android_socket_controller import AndroidSocketController
+                self.controller = AndroidSocketController(
+                    game_config=self.game_config,
+                    standard_width=self.project_config.screen_standard_width,
+                    standard_height=self.project_config.screen_standard_height,
+                )
+            else:
+                from zzz_od.controller.zzz_android_gamepad_controller import AndroidGamepadController
+                self.controller = AndroidGamepadController(
+                    game_config=self.game_config,
+                    standard_width=self.project_config.screen_standard_width,
+                    standard_height=self.project_config.screen_standard_height,
+                )
             return
         if self.game_account_config.platform == GamePlatformEnum.PC.value.value:
             if self.controller is not None:

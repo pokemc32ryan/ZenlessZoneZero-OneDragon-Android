@@ -38,10 +38,27 @@ object RootVirtualDisplayManager {
         // 若已啟動就直接回傳 PING 結果
         pingFrameService()?.let { return "已運行：$it" }
 
+        val localSo = File(context.filesDir, "libuinput_gamepad.so")
+        val nativeSo = File(context.applicationInfo.nativeLibraryDir, "libuinput_gamepad.so")
+        if (nativeSo.exists()) {
+            nativeSo.copyTo(localSo, overwrite = true)
+        } else {
+            java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { zip ->
+                val entry = zip.getEntry("lib/arm64-v8a/libuinput_gamepad.so")
+                    ?: zip.getEntry("lib/armeabi-v7a/libuinput_gamepad.so")
+                if (entry != null) {
+                    zip.getInputStream(entry).use { inp ->
+                        FileOutputStream(localSo).use { out -> inp.copyTo(out) }
+                    }
+                }
+            }
+        }
+
         val cmd = """
             cp '${localJar.absolutePath}' '$TMP_JAR' &&
             chmod 644 '$TMP_JAR' &&
-            nohup env CLASSPATH='$TMP_JAR' app_process / com.zzz.onedragon.deviceservice.Main --width 1920 --height 1080 --dpi 320 --port $FRAME_PORT >/data/local/tmp/zzz_ds.log 2>&1 </dev/null &
+            ( [ -f '${localSo.absolutePath}' ] && cp '${localSo.absolutePath}' '/data/local/tmp/libuinput_gamepad.so' && chmod 755 '/data/local/tmp/libuinput_gamepad.so' || true ) &&
+            nohup env CLASSPATH='$TMP_JAR' app_process / com.zzz.onedragon.deviceservice.Main --width 1920 --height 1080 --dpi 320 --port $FRAME_PORT --lib-dir '/data/local/tmp' >/data/local/tmp/zzz_ds.log 2>&1 </dev/null &
         """.trimIndent()
 
         val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
@@ -65,6 +82,10 @@ object RootVirtualDisplayManager {
     fun pingFrameService(): String? {
         val resp = sendLine(FRAME_PORT, "PING") ?: return null
         return if (resp.startsWith("OK")) resp else null
+    }
+
+    fun pingGamepad(): String? {
+        return sendLine(FRAME_PORT, "GP_PING")
     }
 
     fun pingInputServer(): String? {

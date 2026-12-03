@@ -101,6 +101,7 @@ fun OneDragonMainApp(
 
     var instances by remember { mutableStateOf<List<InstanceItem>>(emptyList()) }
     var gameRegion by remember { mutableStateOf("os") }
+    var controlMode by remember { mutableStateOf("gamepad") }
 
     var isRunningTask by remember { mutableStateOf(TaskRuntimeState.isRunning) }
     var isPausedTask by remember { mutableStateOf(TaskRuntimeState.isPaused) }
@@ -157,6 +158,7 @@ fun OneDragonMainApp(
             }
         }
         val region = cfgObj.optString("game_region", "os")
+        val cMode = cfgObj.optString("control_mode", "gamepad")
         val gsArr = JSONArray(mod.callAttr("get_game_settings", workDir).toString())
 
         withContext(Dispatchers.Main) {
@@ -165,6 +167,7 @@ fun OneDragonMainApp(
             dailyApps = dyList
             instances = instList
             gameRegion = region
+            controlMode = cMode
             gameSettings = gsArr
         }
     }
@@ -173,11 +176,12 @@ fun OneDragonMainApp(
         withContext(Dispatchers.IO) {
             val rootOk = RootVirtualDisplayManager.checkRoot()
             val vd = RootVirtualDisplayManager.pingFrameService()
-            val inp = RootVirtualDisplayManager.pingInputServer()
+            val gp = RootVirtualDisplayManager.pingGamepad() ?: "未就緒"
+            val inp = RootVirtualDisplayManager.pingInputServer() ?: "未連線"
             withContext(Dispatchers.Main) {
                 hasRoot = rootOk
                 vdStatus = vd ?: "未啟動"
-                inputStatus = inp ?: "未連線 (27015)"
+                inputStatus = "手把:$gp / 鍵鼠:$inp"
                 appendLog("Root 權限: ${if (rootOk) "已取得" else "未取得"}")
             }
             try {
@@ -469,6 +473,7 @@ fun OneDragonMainApp(
                     onRefreshPreview = {
                         scope.launch(Dispatchers.IO) {
                             val vd = RootVirtualDisplayManager.pingFrameService() ?: "未連線"
+                            val gp = RootVirtualDisplayManager.pingGamepad() ?: "未就緒"
                             val inp = RootVirtualDisplayManager.pingInputServer() ?: "未連線"
                             val bmp = RootVirtualDisplayManager.fetchPreviewBitmap()
                             val pyConn = try {
@@ -478,7 +483,7 @@ fun OneDragonMainApp(
                             }
                             withContext(Dispatchers.Main) {
                                 vdStatus = vd
-                                inputStatus = inp
+                                inputStatus = "手把:$gp / 鍵鼠:$inp"
                                 if (bmp != null) previewBmp = bmp
                                 appendLog("[連線檢查] $pyConn")
                             }
@@ -569,8 +574,23 @@ fun OneDragonMainApp(
                     workDirPath = workDirPath,
                     instances = instances,
                     gameRegion = gameRegion,
+                    controlMode = controlMode,
                     gameSettings = gameSettings,
                     logs = logs,
+                    onSelectControlMode = { mode ->
+                        val dir = workDirPath ?: return@SettingsAndLogsTab
+                        controlMode = mode
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                val payload = JSONObject().put("control_mode", mode).toString()
+                                Python.getInstance().getModule("zzz_od.android_entry")
+                                    .callAttr("update_settings", dir, payload)
+                                withContext(Dispatchers.Main) { appendLog("[設定] 已切換控制模式為 $mode") }
+                            } catch (t: Throwable) {
+                                withContext(Dispatchers.Main) { appendLog("[設定錯誤] ${t.message}") }
+                            }
+                        }
+                    },
                     onSelectRegion = { region ->
                         val dir = workDirPath ?: return@SettingsAndLogsTab
                         gameRegion = region
@@ -1023,8 +1043,10 @@ private fun SettingsAndLogsTab(
     workDirPath: String?,
     instances: List<InstanceItem>,
     gameRegion: String,
+    controlMode: String,
     gameSettings: JSONArray,
     logs: String,
+    onSelectControlMode: (String) -> Unit,
     onSelectRegion: (String) -> Unit,
     onSelectInstance: (Int) -> Unit,
     onCreateInstance: () -> Unit,
@@ -1056,6 +1078,16 @@ private fun SettingsAndLogsTab(
             ) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("控制模式 (免注入手把 / LSPosed 鍵鼠)", fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("gamepad" to "純 Root 手把 (免注入)", "socket" to "LSPosed 鍵鼠").forEach { (code, label) ->
+                                FilterChip(
+                                    selected = controlMode == code,
+                                    onClick = { onSelectControlMode(code) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
                         Text("遊戲區服 (game_region)", fontSize = 13.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("os" to "國際服", "cn" to "官服", "cnb" to "B服").forEach { (code, label) ->

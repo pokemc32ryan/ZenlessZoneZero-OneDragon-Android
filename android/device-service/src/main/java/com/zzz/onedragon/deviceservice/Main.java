@@ -63,15 +63,51 @@ public final class Main {
 
         try {
             initVirtualDisplay();
+            initGamepad();
             startSocketServer();
-            System.out.println("ZZZ_DEVICE_SERVICE_READY displayId=" + sDisplayId + " port=" + sPort);
+            System.out.println("ZZZ_DEVICE_SERVICE_READY displayId=" + sDisplayId + " port=" + sPort + " gamepad=" + sGamepadReady);
             System.out.flush();
             Looper.loop();
         } catch (Throwable t) {
             t.printStackTrace(System.err);
             System.exit(1);
         } finally {
+            if (sGamepadReady) {
+                try {
+                    nativeGamepadDestroy();
+                } catch (Throwable ignored) {
+                }
+            }
             cleanup();
+        }
+    }
+
+    private static String sLibDir = "";
+    private static volatile boolean sGamepadReady = false;
+    private static volatile String sGamepadError = "not initialized";
+
+    private static native int nativeGamepadInit();
+    private static native int nativeGamepadSetState(int buttons, int lx, int ly, int rx, int ry, int lt, int rt, int hatx, int haty);
+    private static native void nativeGamepadDestroy();
+
+    private static void initGamepad() {
+        if (sLibDir == null || sLibDir.isEmpty()) {
+            sGamepadError = "missing --lib-dir";
+            return;
+        }
+        try {
+            System.load(sLibDir + "/libuinput_gamepad.so");
+            int rc = nativeGamepadInit();
+            if (rc == 0) {
+                sGamepadReady = true;
+                sGamepadError = "";
+            } else {
+                sGamepadReady = false;
+                sGamepadError = "nativeGamepadInit rc=" + rc;
+            }
+        } catch (Throwable t) {
+            sGamepadReady = false;
+            sGamepadError = t.getClass().getSimpleName() + ": " + t.getMessage();
         }
     }
 
@@ -82,6 +118,7 @@ public final class Main {
                 case "--height" -> sHeight = Integer.parseInt(args[++i]);
                 case "--dpi" -> sDpi = Integer.parseInt(args[++i]);
                 case "--port" -> sPort = Integer.parseInt(args[++i]);
+                case "--lib-dir" -> sLibDir = args[++i];
             }
         }
     }
@@ -301,7 +338,69 @@ public final class Main {
                     }
                     out.write(resp.getBytes(StandardCharsets.UTF_8));
                     out.flush();
+                } else if (cmd.startsWith("SWIPE ")) {
+                    String[] parts = cmd.substring(6).trim().split("\\s+");
+                    String resp;
+                    if (parts.length >= 4 && sDisplayId > 0) {
+                        try {
+                            int x1 = Integer.parseInt(parts[0]);
+                            int y1 = Integer.parseInt(parts[1]);
+                            int x2 = Integer.parseInt(parts[2]);
+                            int y2 = Integer.parseInt(parts[3]);
+                            int ms = parts.length >= 5 ? Integer.parseInt(parts[4]) : 300;
+                            Process sp = new ProcessBuilder(
+                                    "input", "-d", String.valueOf(sDisplayId),
+                                    "swipe", String.valueOf(x1), String.valueOf(y1),
+                                    String.valueOf(x2), String.valueOf(y2), String.valueOf(ms)
+                            ).redirectErrorStream(true).start();
+                            int code = sp.waitFor();
+                            resp = code == 0 ? ("OK swiped\n") : ("ERR swipe exit=" + code + "\n");
+                        } catch (Exception e) {
+                            resp = "ERR " + e.getMessage() + "\n";
+                        }
+                    } else {
+                        resp = "ERR invalid SWIPE or no display\n";
+                    }
+                    out.write(resp.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } else if (cmd.equals("GP_PING")) {
+                    String resp = sGamepadReady ? "OK gamepad=1\n" : ("ERR " + sGamepadError + "\n");
+                    out.write(resp.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } else if (cmd.startsWith("GP ")) {
+                    String[] parts = cmd.substring(3).trim().split("\\s+");
+                    String resp;
+                    if (!sGamepadReady) {
+                        resp = "ERR " + sGamepadError + "\n";
+                    } else if (parts.length >= 9) {
+                        try {
+                            int rc = nativeGamepadSetState(
+                                    Integer.parseInt(parts[0]),
+                                    Integer.parseInt(parts[1]),
+                                    Integer.parseInt(parts[2]),
+                                    Integer.parseInt(parts[3]),
+                                    Integer.parseInt(parts[4]),
+                                    Integer.parseInt(parts[5]),
+                                    Integer.parseInt(parts[6]),
+                                    Integer.parseInt(parts[7]),
+                                    Integer.parseInt(parts[8])
+                            );
+                            resp = rc == 0 ? "OK\n" : ("ERR gp rc=" + rc + "\n");
+                        } catch (Exception e) {
+                            resp = "ERR " + e.getMessage() + "\n";
+                        }
+                    } else {
+                        resp = "ERR invalid GP args\n";
+                    }
+                    out.write(resp.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
                 } else if (cmd.equals("QUIT")) {
+                    if (sGamepadReady) {
+                        try {
+                            nativeGamepadDestroy();
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     out.write("OK bye\n".getBytes(StandardCharsets.UTF_8));
                     out.flush();
                     sRunning = false;
