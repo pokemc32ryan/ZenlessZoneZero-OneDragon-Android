@@ -167,6 +167,10 @@ object RootVirtualDisplayManager {
     }
 
     private val gpExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var gpSocket: Socket? = null
+    private var gpOut: java.io.OutputStream? = null
+    private var gpIn: BufferedReader? = null
+    private var gpLastActiveMs: Long = 0L
 
     fun sendGamepadState(
         buttons: Int,
@@ -179,9 +183,40 @@ object RootVirtualDisplayManager {
         lt: Int,
         rt: Int,
     ) {
-        val cmd = "GP $buttons $hatX $hatY $lx $ly $rx $ry $lt $rt"
+        val anyActive = (buttons != 0 || hatX != 0 || hatY != 0 || lx != 0 || ly != 0 || rx != 0 || ry != 0 || lt != 0 || rt != 0)
+        val cmd = "GP $buttons $hatX $hatY $lx $ly $rx $ry $lt $rt\n"
         gpExecutor.execute {
-            sendLine(FRAME_PORT, cmd)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (!anyActive && gpLastActiveMs > 0L) {
+                val elapsed = now - gpLastActiveMs
+                if (elapsed in 0L..99L) {
+                    try { Thread.sleep(100L - elapsed) } catch (_: InterruptedException) {}
+                }
+            }
+            repeat(2) { attempt ->
+                try {
+                    val s = gpSocket?.takeIf { !it.isClosed && it.isConnected } ?: Socket().also { sock ->
+                        sock.connect(InetSocketAddress(HOST, FRAME_PORT), 1000)
+                        sock.soTimeout = 1500
+                        sock.tcpNoDelay = true
+                        gpSocket = sock
+                        gpOut = sock.getOutputStream()
+                        gpIn = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+                    }
+                    gpOut!!.write(cmd.toByteArray(StandardCharsets.UTF_8))
+                    gpOut!!.flush()
+                    gpIn!!.readLine()
+                    if (anyActive) gpLastActiveMs = android.os.SystemClock.uptimeMillis()
+                    return@execute
+                } catch (e: Exception) {
+                    android.util.Log.e("ZZZ_VGP", "gp err attempt=$attempt: ${e.message}", e)
+                    try { gpSocket?.close() } catch (_: Exception) {}
+                    gpSocket = null
+                    gpOut = null
+                    gpIn = null
+                    if (attempt == 1) return@execute
+                }
+            }
         }
     }
 

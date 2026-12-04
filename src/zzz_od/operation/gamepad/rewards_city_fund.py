@@ -152,7 +152,7 @@ class GamepadCityFund(_GamepadRewardOperation):
             for text, matches in results.items()
         )
 
-    @operation_node(name='打开丽都城募', is_start_node=True, node_max_retry_times=18, timeout_seconds=35)
+    @operation_node(name='打开丽都城募', is_start_node=True, node_max_retry_times=24, timeout_seconds=60)
     def open_city(self) -> OperationRoundResult:
         """从已观察菜单焦点导航，不使用固定两次右键或坐标点击。"""
         if self._city_visible():

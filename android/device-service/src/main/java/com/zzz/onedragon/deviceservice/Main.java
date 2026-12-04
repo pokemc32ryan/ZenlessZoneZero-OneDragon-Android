@@ -101,6 +101,19 @@ public final class Main {
         sSetDisplayId = MotionEvent.class.getMethod("setDisplayId", int.class);
     }
 
+    private static long sLastFocusTouchMs = 0L;
+
+    private static void ensureVirtualDisplayFocus() {
+        long now = SystemClock.uptimeMillis();
+        if (now - sLastFocusTouchMs < 400L) return;
+        sLastFocusTouchMs = now;
+        try {
+            injectTouchTap(2f, 2f, 2);
+            Thread.sleep(25L);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void injectMotion(MotionEvent ev) throws Exception {
         ensureInputInjector();
         sSetDisplayId.invoke(ev, sDisplayId);
@@ -514,17 +527,20 @@ public final class Main {
                         resp = "ERR " + sGamepadError + "\n";
                     } else if (parts.length >= 9) {
                         try {
-                            int rc = nativeGamepadSetState(
-                                    Integer.parseInt(parts[0]),
-                                    Integer.parseInt(parts[1]),
-                                    Integer.parseInt(parts[2]),
-                                    Integer.parseInt(parts[3]),
-                                    Integer.parseInt(parts[4]),
-                                    Integer.parseInt(parts[5]),
-                                    Integer.parseInt(parts[6]),
-                                    Integer.parseInt(parts[7]),
-                                    Integer.parseInt(parts[8])
-                            );
+                            int btns = Integer.parseInt(parts[0]);
+                            int hx = Integer.parseInt(parts[1]);
+                            int hy = Integer.parseInt(parts[2]);
+                            int lx = Integer.parseInt(parts[3]);
+                            int ly = Integer.parseInt(parts[4]);
+                            int rx = Integer.parseInt(parts[5]);
+                            int ry = Integer.parseInt(parts[6]);
+                            int lt = Integer.parseInt(parts[7]);
+                            int rt = Integer.parseInt(parts[8]);
+                            boolean anyActive = (btns != 0 || hx != 0 || hy != 0 || lx != 0 || ly != 0 || rx != 0 || ry != 0 || lt != 0 || rt != 0);
+                            if (anyActive && sDisplayId > 0) {
+                                ensureVirtualDisplayFocus();
+                            }
+                            int rc = nativeGamepadSetState(btns, lx, ly, rx, ry, lt, rt, hx, hy);
                             resp = rc == 0 ? "OK\n" : ("ERR gp rc=" + rc + "\n");
                         } catch (Exception e) {
                             resp = "ERR " + e.getMessage() + "\n";

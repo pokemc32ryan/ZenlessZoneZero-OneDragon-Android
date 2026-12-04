@@ -180,8 +180,8 @@ class GamepadFinishAlreadyDrunkCoffee(GamepadOperation):
     @operation_node(name='确认已喝提示并返回', is_start_node=True, node_max_retry_times=9)
     def finish(self) -> OperationRoundResult:
         if coffee_already_drunk_prompt(self):
-            if not self._confirmed:
-                if save_shop_frame(self, '咖啡店', '六分街已喝提示') is None:
+            if not self._confirmed or self.node_retry_times % 3 == 0:
+                if not self._confirmed and save_shop_frame(self, '咖啡店', '六分街已喝提示') is None:
                     return self.round_fail('未能保存六分街已喝提示')
                 self._confirmed = True
                 self.ctx.controller.btn_tap('south')

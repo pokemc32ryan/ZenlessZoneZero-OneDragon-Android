@@ -277,12 +277,12 @@ class GamepadOpenDailyCompendium(_GamepadRewardOperation):
                     selected.append(tab)
         return selected[0] if len(selected) == 1 else None
 
-    @operation_node(name='打开快捷手册', is_start_node=True, node_max_retry_times=5, timeout_seconds=8)
+    @operation_node(name='打开快捷手册', is_start_node=True, node_max_retry_times=8, timeout_seconds=15)
     def open_compendium(self) -> OperationRoundResult:
-        """只在确认大世界时发送打开组合键，不反复开关菜单。"""
+        """只在确认大世界时发送打开组合键，未打开时每3次重试补发一次。"""
         if self.selected_tab() is not None:
             return self.round_success()
-        if self.last_screenshot is not None and not self._opened and self.round_by_find_area(
+        if self.last_screenshot is not None and (not self._opened or self.node_retry_times % 3 == 0) and self.round_by_find_area(
             self.last_screenshot, '大世界-普通', '快捷手册'
         ).is_success:
             self.ctx.controller.click(gamepad_key='compendium')

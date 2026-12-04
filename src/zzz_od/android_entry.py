@@ -956,7 +956,10 @@ def _ensure_entered_game(ctx) -> bool:
 
     ctx.init_controller()
     ctx.controller.init_before_context_run()
-    login_keywords = ('按一下進入遊戲', '点击进入游戏', 'Click to Enter', '點擊登入', '点击登录', 'Tap to Log In')
+    login_keywords = (
+        '按一下進入遊戲', '点击进入游戏', 'Click to Enter', '點擊登入', '点击登录', 'Tap to Log In',
+        '进入游戏', '進入遊戲', 'Enter Game',
+    )
     loading_keywords = ('加載', '加载', 'Loading', '下載', '下载', '進入遊戲')
 
     for _ in range(25):
@@ -977,15 +980,18 @@ def _ensure_entered_game(ctx) -> bool:
                 is_loading = True
 
         if matched is not None:
-            log.info('偵測到啟動/登入畫面 [%s]，透過虛擬螢幕點擊進入遊戲', matched[0])
-            mrl = matched[1]
-            if len(mrl) > 0:
-                pt = mrl.max.center
-                _send_vd_tap(pt.x, pt.y)
-                ctx.controller.click(pt)
+            log.info('偵測到啟動/登入畫面 [%s]，進入遊戲', matched[0])
+            if getattr(ctx, 'is_android_gamepad_mode', False):
+                ctx.controller.btn_tap('south')
             else:
-                _send_vd_tap(960, 825)
-                ctx.controller.click(Point(960, 825))
+                mrl = matched[1]
+                if len(mrl) > 0:
+                    pt = mrl.max.center
+                    _send_vd_tap(pt.x, pt.y)
+                    ctx.controller.click(pt)
+                else:
+                    _send_vd_tap(960, 825)
+                    ctx.controller.click(Point(960, 825))
             time.sleep(3.0)
             continue
 

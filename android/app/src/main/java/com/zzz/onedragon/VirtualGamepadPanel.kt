@@ -4,7 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -64,8 +63,8 @@ fun VirtualGamepadPanel(modifier: Modifier = Modifier) {
     var lyNorm by remember { mutableFloatStateOf(0f) }
     var rxNorm by remember { mutableFloatStateOf(0f) }
     var ryNorm by remember { mutableFloatStateOf(0f) }
-    var ltVal by remember { mutableFloatStateOf(0f) }
-    var rtVal by remember { mutableFloatStateOf(0f) }
+    var ltPressed by remember { mutableStateOf(false) }
+    var rtPressed by remember { mutableStateOf(false) }
 
     fun emit() {
         RootVirtualDisplayManager.sendGamepadState(
@@ -76,8 +75,8 @@ fun VirtualGamepadPanel(modifier: Modifier = Modifier) {
             ly = (lyNorm * 32767f).roundToInt().coerceIn(-32767, 32767),
             rx = (rxNorm * 32767f).roundToInt().coerceIn(-32767, 32767),
             ry = (ryNorm * 32767f).roundToInt().coerceIn(-32767, 32767),
-            lt = ltVal.roundToInt().coerceIn(0, 255),
-            rt = rtVal.roundToInt().coerceIn(0, 255),
+            lt = if (ltPressed) 255 else 0,
+            rt = if (rtPressed) 255 else 0,
         )
     }
 
@@ -117,24 +116,22 @@ fun VirtualGamepadPanel(modifier: Modifier = Modifier) {
 
         if (!expanded) return@Column
 
-        // L2 / R2 sliders
+        // L2 / R2 buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TriggerSlider(
+            PadPillButton(
                 label = "L2",
-                value = ltVal,
-                onValueChange = { ltVal = it; emit() },
-                onValueChangeFinished = { ltVal = 0f; emit() },
-                modifier = Modifier.weight(1f)
+                isPressed = ltPressed,
+                modifier = Modifier.weight(1f),
+                onPressChange = { p -> ltPressed = p; emit() }
             )
-            TriggerSlider(
+            PadPillButton(
                 label = "R2",
-                value = rtVal,
-                onValueChange = { rtVal = it; emit() },
-                onValueChangeFinished = { rtVal = 0f; emit() },
-                modifier = Modifier.weight(1f)
+                isPressed = rtPressed,
+                modifier = Modifier.weight(1f),
+                onPressChange = { p -> rtPressed = p; emit() }
             )
         }
 
@@ -213,32 +210,6 @@ fun VirtualGamepadPanel(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TriggerSlider(
-    label: String,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(label, fontSize = 11.sp, color = Color(0xFFD0D4E0))
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            valueRange = 0f..255f,
-            colors = SliderDefaults.colors(
-                thumbColor = Color(0xFF9C8CFF),
-                activeTrackColor = Color(0xFF7B6CE6),
-                inactiveTrackColor = Color(0xFF343848)
-            ),
-            modifier = Modifier.height(24.dp)
-        )
-        Text("${value.roundToInt()}", fontSize = 11.sp, color = Color(0xFFAAB0C0))
-    }
-}
-
-@Composable
 private fun PadRoundButton(
     label: String,
     size: Dp,
@@ -252,15 +223,12 @@ private fun PadRoundButton(
             .background(if (isPressed) Color(0xFF535B75) else Color(0xFF323646))
             .border(1.dp, Color(0xFF555B70), CircleShape)
             .pointerInput(label) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        when (event.type) {
-                            PointerEventType.Press -> onPressChange(true)
-                            PointerEventType.Release, PointerEventType.Exit -> onPressChange(false)
-                            else -> {}
-                        }
-                    }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onPressChange(true)
+                    waitForUpOrCancellation()
+                    onPressChange(false)
                 }
             },
         contentAlignment = Alignment.Center
@@ -273,25 +241,23 @@ private fun PadRoundButton(
 private fun PadPillButton(
     label: String,
     isPressed: Boolean,
+    modifier: Modifier = Modifier,
     onPressChange: (Boolean) -> Unit
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .width(56.dp)
-            .height(28.dp)
+            .height(30.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (isPressed) Color(0xFF535B75) else Color(0xFF323646))
             .border(1.dp, Color(0xFF555B70), RoundedCornerShape(14.dp))
             .pointerInput(label) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        when (event.type) {
-                            PointerEventType.Press -> onPressChange(true)
-                            PointerEventType.Release, PointerEventType.Exit -> onPressChange(false)
-                            else -> {}
-                        }
-                    }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onPressChange(true)
+                    waitForUpOrCancellation()
+                    onPressChange(false)
                 }
             },
         contentAlignment = Alignment.Center
@@ -313,30 +279,30 @@ private fun AnalogStick(
             modifier = Modifier
                 .size(sizeDp)
                 .pointerInput(Unit) {
-                    var offset = Offset.Zero
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            offset = Offset(start.x - radiusPx, start.y - radiusPx)
-                            val dist = hypot(offset.x, offset.y).coerceAtLeast(1f)
-                            val clamped = if (dist > radiusPx) offset * (radiusPx / dist) else offset
-                            onMove((clamped.x / radiusPx).coerceIn(-1f, 1f), (clamped.y / radiusPx).coerceIn(-1f, 1f))
-                        },
-                        onDragEnd = {
-                            offset = Offset.Zero
-                            onMove(0f, 0f)
-                        },
-                        onDragCancel = {
-                            offset = Offset.Zero
-                            onMove(0f, 0f)
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            offset += dragAmount
-                            val dist = hypot(offset.x, offset.y).coerceAtLeast(1f)
-                            val clamped = if (dist > radiusPx) offset * (radiusPx / dist) else offset
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        fun updateFromPos(pos: Offset) {
+                            val off = Offset(pos.x - radiusPx, pos.y - radiusPx)
+                            val dist = hypot(off.x, off.y).coerceAtLeast(1f)
+                            val clamped = if (dist > radiusPx) off * (radiusPx / dist) else off
                             onMove((clamped.x / radiusPx).coerceIn(-1f, 1f), (clamped.y / radiusPx).coerceIn(-1f, 1f))
                         }
-                    )
+                        updateFromPos(down.position)
+                        var activeId = down.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == activeId } ?: event.changes.firstOrNull()
+                            if (change == null || !change.pressed) {
+                                change?.consume()
+                                break
+                            }
+                            activeId = change.id
+                            change.consume()
+                            updateFromPos(change.position)
+                        }
+                        onMove(0f, 0f)
+                    }
                 }
         ) {
             Canvas(modifier = Modifier.size(sizeDp)) {
