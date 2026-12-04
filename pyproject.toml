@@ -15,13 +15,15 @@ dependencies = [
     "shapely==2.1.2",
     "pyclipper==1.4.0",
     "soundcard==0.4.6",
-    "librosa==0.11.0",
+    "scipy==1.17.1",
+    "requests==2.34.2",
     "gensim==4.4.0",
     "pygit2==1.19.3",
     "psutil==7.2.2",
     "pyobjc-framework-Quartz>=10.3",
     "pyobjc-framework-Cocoa>=10.3",
     "websocket-client==1.9.2",
+    "vgamepad==0.2.0",
 ]
 
 [dependency-groups]
