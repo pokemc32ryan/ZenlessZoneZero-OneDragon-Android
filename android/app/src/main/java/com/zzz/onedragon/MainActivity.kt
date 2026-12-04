@@ -800,30 +800,38 @@ private fun VirtualDisplayTab(
             }
         }
 
+        var logsExpanded by remember { mutableStateOf(true) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("即時運行日誌", fontSize = 13.sp)
-            TextButton(onClick = onClearLogs) { Text("清空") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { logsExpanded = !logsExpanded }) {
+                    Text(if (logsExpanded) "收起" else "展開")
+                }
+                TextButton(onClick = onClearLogs) { Text("清空") }
+            }
         }
 
-        val logScrollState = rememberScrollState()
-        LaunchedEffect(logs) {
-            logScrollState.animateScrollTo(logScrollState.maxValue)
+        if (logsExpanded) {
+            val logScrollState = rememberScrollState()
+            LaunchedEffect(logs) {
+                logScrollState.animateScrollTo(logScrollState.maxValue)
+            }
+            Text(
+                text = logs,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .background(Color(0xFF121212))
+                    .padding(8.dp)
+                    .verticalScroll(logScrollState)
+            )
         }
-        Text(
-            text = logs,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
-                .background(Color(0xFF121212))
-                .padding(8.dp)
-                .verticalScroll(logScrollState)
-        )
 
         VirtualGamepadPanel()
     }
@@ -1164,30 +1172,38 @@ private fun SettingsAndLogsTab(
             }
 
             else -> Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                var logsExpanded by remember { mutableStateOf(true) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("即時運行日誌", fontSize = 13.sp)
-                    TextButton(onClick = onClearLogs) { Text("清空") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { logsExpanded = !logsExpanded }) {
+                            Text(if (logsExpanded) "收起" else "展開")
+                        }
+                        TextButton(onClick = onClearLogs) { Text("清空") }
+                    }
                 }
 
-                val scrollState = rememberScrollState()
-                LaunchedEffect(logs) {
-                    scrollState.animateScrollTo(scrollState.maxValue)
+                if (logsExpanded) {
+                    val scrollState = rememberScrollState()
+                    LaunchedEffect(logs) {
+                        scrollState.animateScrollTo(scrollState.maxValue)
+                    }
+                    Text(
+                        text = logs,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(Color(0xFF121212))
+                            .padding(8.dp)
+                            .verticalScroll(scrollState)
+                    )
                 }
-                Text(
-                    text = logs,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(Color(0xFF121212))
-                        .padding(8.dp)
-                        .verticalScroll(scrollState)
-                )
 
                 VirtualGamepadPanel()
             }
