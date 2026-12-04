@@ -2,6 +2,7 @@ from typing import ClassVar
 
 from cv2.typing import MatLike
 
+from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import node_from
 from one_dragon.base.operation.operation_node import operation_node
 from one_dragon.base.operation.operation_round_result import OperationRoundResult
@@ -37,6 +38,17 @@ class Transport(ZOperation):
         self.tp_name: str = tp_name
         self.wait_at_last: bool = wait_at_last
 
+    def execute(self) -> OperationResult:
+        if getattr(self.ctx, 'is_android_gamepad_mode', False):
+            from zzz_od.operation.gamepad.transport import GamepadTransport
+
+            if (self.area_name, self.tp_name) in GamepadTransport.SUPPORTED_TARGETS:
+                result = GamepadTransport(self.ctx, self.area_name, self.tp_name).execute()
+                if not result.success or not self.wait_at_last:
+                    return result
+                return BackToNormalWorld(self.ctx).execute()
+        return super().execute()
+
     @operation_node(name='画面识别', is_start_node=True)
     def check_screen(self) -> OperationRoundResult:
         """
@@ -63,6 +75,10 @@ class Transport(ZOperation):
         """
         if self.is_map_screen(self.last_screenshot):
             return self.round_success()
+
+        if getattr(self.ctx, 'is_android_gamepad_mode', False):
+            self.ctx.controller.btn_tap('dpad_right')
+            return self.round_wait(status='手柄打开地图', wait=2)
 
         result = self.round_by_find_and_click_area(self.last_screenshot, '大世界', '地图')
         if result.is_success:

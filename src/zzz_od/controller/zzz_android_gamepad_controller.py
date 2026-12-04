@@ -387,8 +387,8 @@ class AndroidGamepadController(ZPcController):
 
     def _flush_gp(self) -> None:
         cmd = (
-            f'GP {self._buttons} {self._lx} {self._ly} '
-            f'{self._rx} {self._ry} {self._lt} {self._rt} {self._hatx} {self._haty}'
+            f'GP {self._buttons} {self._hatx} {self._haty} '
+            f'{self._lx} {self._ly} {self._rx} {self._ry} {self._lt} {self._rt}'
         )
         self._send_cmd(cmd)
 
@@ -458,7 +458,7 @@ class AndroidGamepadController(ZPcController):
             else:
                 self._recompute_dpad_and_sticks()
 
-    def btn_tap(self, key: str, duration: float = 0.06) -> None:
+    def btn_tap(self, key: str, duration: float = 0.10) -> None:
         norm = self._resolve_norm_key(key)
         with self._gp_lock:
             self._apply_norm_key(norm, True)
@@ -485,7 +485,7 @@ class AndroidGamepadController(ZPcController):
             self._apply_norm_key(norm, False)
             self._flush_gp()
 
-    def tap_combo(self, keys: list[str], hold: float = 0.08) -> None:
+    def tap_combo(self, keys: list[str], hold: float = 0.10) -> None:
         norms = [self._resolve_norm_key(k) for k in keys]
         if not norms:
             return
@@ -536,7 +536,7 @@ class AndroidGamepadController(ZPcController):
     def click(
         self,
         pos: Point | None = None,
-        press_time: float = 0.06,
+        press_time: float = 0.10,
         pc_alt: bool = False,
         gamepad_key: str | None = None,
     ) -> bool:

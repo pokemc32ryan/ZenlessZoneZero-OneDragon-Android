@@ -141,14 +141,14 @@ class GamepadScratchCard(_GamepadRewardOperation):
                     return self.round_by_op_result(result)
                 self._chose_wake_option = True
             elif (
-                not options and not self._opened_wake_options and not self._chose_wake_option
-                and self._key_visible('手柄-嗷呜对话按键', *green)
+                not options and not self._chose_wake_option
+                and (not self._opened_wake_options or self.node_retry_times % 3 == 0)
             ):
                 self._opened_wake_options = True
                 self.ctx.controller.btn_tap('south')
             return self.round_retry('等待嗷呜的叫醒选项或提示', wait=0.7)
         if self._howl_awakened():
-            if not self._confirmed_wake_result and self._key_visible('手柄-嗷呜醒来按键', *green):
+            if not self._confirmed_wake_result or self.node_retry_times % 3 == 0:
                 self._confirmed_wake_result = True
                 self.ctx.controller.btn_tap('south')
             return self.round_retry('等待报纸页打开', wait=0.7)
@@ -263,19 +263,13 @@ class GamepadScratchCard(_GamepadRewardOperation):
                 self.ctx.controller.btn_tap('south')
             return self.round_retry('等待报刊亭获得弹窗关闭', wait=0.7)
         if self._already_today():
-            if self._confirmed:
-                return self.round_retry('等待已领取提示关闭', wait=0.6)
-            if not (
-                self.round_by_find_area(self.last_screenshot, '画面-通用', '手柄-单按钮确认').is_success
-                and _kiosk_area(self, '手柄-确认选择')
-                and self._key_visible('手柄-确认按键', (56, 88, 95), (82, 230, 235))
-            ):
-                return self.round_retry('等待同类奖励的手柄确认提示', wait=0.6)
-            if save_shop_frame(self, '报刊亭', '同类奖励已领') is None:
-                return self.round_fail('未能保存报刊亭已领取画面')
-            self._confirmed = True
-            self.ctx.controller.btn_tap('south')
-            return self.round_retry('已确认同类奖励提示', wait=0.7)
+            if not self._confirmed or self.node_retry_times % 3 == 0:
+                if not self._confirmed and save_shop_frame(self, '报刊亭', '同类奖励已领') is None:
+                    return self.round_fail('未能保存报刊亭已领取画面')
+                self._confirmed = True
+                self.ctx.controller.btn_tap('south')
+                return self.round_retry('已确认同类奖励提示', wait=0.7)
+            return self.round_retry('等待已领取提示关闭', wait=0.6)
         if self._confirmed and self._world_visible():
             save_shop_frame(self, '报刊亭', '签到后返回大世界')
             if self._reward_confirmed:
@@ -289,10 +283,8 @@ class GamepadScratchCard(_GamepadRewardOperation):
                 self.ctx.controller.btn_tap('east')
             return self.round_retry('等待揭开的卡片关闭', wait=0.7)
         if (
-            self._confirmed and not self._exit_sent
+            self._confirmed and (not self._exit_sent or self.node_retry_times % 3 == 0)
             and _kiosk_area(self, '手柄-报纸标题')
-            and _kiosk_area(self, '手柄-返回提示')
-            and self._key_visible('手柄-返回按键', (0, 90, 110), (17, 255, 255))
         ):
             self._exit_sent = True
             self.ctx.controller.btn_tap('east')

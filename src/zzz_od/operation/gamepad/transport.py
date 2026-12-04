@@ -70,6 +70,7 @@ class GamepadTransport(GamepadOperation):
     """一次只移动一个焦点；未知页、目标不可见或无边框时不猜方向。"""
 
     SUPPORTED_TARGETS: ClassVar[set[tuple[str, str]]] = {
+        ('布亚斯特城区', '吼吼饼铺'),
         ('澄辉坪', '阿朔'),
         ('澄辉坪', '汀曼咖啡'),
         ('澄辉坪', '录像店营业点'),

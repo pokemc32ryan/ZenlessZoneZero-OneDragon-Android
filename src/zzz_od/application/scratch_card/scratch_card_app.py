@@ -1,5 +1,6 @@
 import time
 
+from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import node_from
 from one_dragon.base.operation.operation_node import operation_node
 from one_dragon.base.operation.operation_notify import NotifyTiming, node_notify
@@ -23,6 +24,13 @@ class ScratchCardApp(ZApplication):
             app_id=scratch_card_const.APP_ID,
             op_name=scratch_card_const.APP_NAME,
         )
+
+    def execute(self) -> OperationResult:
+        if getattr(self.ctx, 'is_android_gamepad_mode', False):
+            from zzz_od.operation.gamepad.scratch_card import GamepadScratchCard
+
+            return GamepadScratchCard(self.ctx).execute()
+        return super().execute()
 
     @operation_node(name='传送', is_start_node=True)
     def transport(self) -> OperationRoundResult:

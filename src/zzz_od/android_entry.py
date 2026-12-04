@@ -199,13 +199,42 @@ def _install_desktop_shims() -> None:
                     'butter': lambda *a, **kw: (None, None),
                     'correlate': lambda *a, **kw: None,
                     'filtfilt': lambda *a, **kw: None,
+                    'resample_poly': lambda x, *a, **kw: x,
                 },
             )
             scipy_spa = _dummy_mod('scipy.spatial', {'KDTree': object})
-            scipy_mod = _dummy_mod('scipy', {'signal': scipy_sig, 'spatial': scipy_spa})
+            scipy_fft = _dummy_mod(
+                'scipy.fft',
+                {
+                    'irfft': _np.fft.irfft,
+                    'rfft': _np.fft.rfft,
+                    'next_fast_len': lambda n, *a, **kw: n,
+                },
+            )
+            scipy_io_wavfile = _dummy_mod(
+                'scipy.io.wavfile',
+                {
+                    'WavFileWarning': UserWarning,
+                    'read': lambda *a, **kw: (44100, _np.zeros(0)),
+                    'write': lambda *a, **kw: None,
+                },
+            )
+            scipy_io = _dummy_mod('scipy.io', {'wavfile': scipy_io_wavfile})
+            scipy_mod = _dummy_mod(
+                'scipy',
+                {
+                    'signal': scipy_sig,
+                    'spatial': scipy_spa,
+                    'fft': scipy_fft,
+                    'io': scipy_io,
+                },
+            )
             sys.modules['scipy'] = scipy_mod
             sys.modules['scipy.signal'] = scipy_sig
             sys.modules['scipy.spatial'] = scipy_spa
+            sys.modules['scipy.fft'] = scipy_fft
+            sys.modules['scipy.io'] = scipy_io
+            sys.modules['scipy.io.wavfile'] = scipy_io_wavfile
 
     if 'sklearn' not in sys.modules:
         try:
