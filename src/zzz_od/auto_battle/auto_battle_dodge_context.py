@@ -109,7 +109,6 @@ class AudioRecorder:
         finally:
             self.running = False
 
-<<<<<<< HEAD
     def _record_loop_macos(self) -> None:
         """
         macOS 下使用 ScreenCaptureKit 捕获系统输出音频回环；若失败则回退到 BlackHole 等虚拟回环设备。
