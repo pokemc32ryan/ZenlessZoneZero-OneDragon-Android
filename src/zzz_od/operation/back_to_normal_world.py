@@ -102,8 +102,12 @@ class BackToNormalWorld(ZOperation):
 
         # 通用返回按钮（识别点击型）
         # 需要在"完成"前面，否则在丽都城募app（若购买了大月卡）会误点击“已完成购买” issue #2005
-        result = self.round_by_find_and_click_area(self.last_screenshot, '画面-通用', '返回')
+        result = self.round_by_find_area(self.last_screenshot, '画面-通用', '返回')
         if result.is_success:
+            if getattr(self.ctx, 'is_android_gamepad_mode', False):
+                self.ctx.controller.btn_tap('east')
+            else:
+                self.round_by_find_and_click_area(self.last_screenshot, '画面-通用', '返回')
             return self.round_retry(result.status, wait=1)
 
         # 部分画面有关闭按钮
@@ -155,6 +159,10 @@ class BackToNormalWorld(ZOperation):
 
         # 通用返回按钮（兜底点击型）
         # 区域位于左上角的红色返回按钮，不进行识别，相当于点击空白区域，故不能提前使用
+        if getattr(self.ctx, 'is_android_gamepad_mode', False):
+            self.ctx.controller.btn_tap('east')
+            return self.round_retry('手柄返回', wait=0.8)
+
         click_back = self.round_by_click_area('画面-通用', '返回')
         if click_back.is_success:
             # 由于上方识别可能耗时较长
@@ -219,7 +227,10 @@ class BackToNormalWorld(ZOperation):
                     self.ctx.controller.click(mrl.max.center + area.left_top)
                     return self.round_wait(ocr_result, wait=1)
         else:
-            self.round_by_click_area('菜单', '返回')
+            if getattr(self.ctx, 'is_android_gamepad_mode', False):
+                self.ctx.controller.btn_tap('east')
+            else:
+                self.round_by_click_area('菜单', '返回')
             return self.round_wait('对话无选项', wait=1)
 
         return None

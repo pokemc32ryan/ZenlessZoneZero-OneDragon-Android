@@ -43,6 +43,9 @@ class Transport(ZOperation):
             from zzz_od.operation.gamepad.transport import GamepadTransport
 
             if (self.area_name, self.tp_name) in GamepadTransport.SUPPORTED_TARGETS:
+                back_res = BackToNormalWorld(self.ctx).execute()
+                if not back_res.success:
+                    return back_res
                 result = GamepadTransport(self.ctx, self.area_name, self.tp_name).execute()
                 if not result.success or not self.wait_at_last:
                     return result
