@@ -60,13 +60,14 @@ class BackToNormalWorld(ZOperation):
 
             return self.round_success(status=current_screen)
 
-        result = self.round_by_goto_screen(screen=self.last_screenshot, screen_name='大世界-普通', retry_wait=None)
-        if result.is_success:
-            return self.round_success(result.status)
+        if not getattr(self.ctx, 'is_android_gamepad_mode', False):
+            result = self.round_by_goto_screen(screen=self.last_screenshot, screen_name='大世界-普通', retry_wait=None)
+            if result.is_success:
+                return self.round_success(result.status)
 
-        if (not result.is_fail  # fail是没有路径可以到达
-                and self.ctx.screen_loader.current_screen_name is not None):
-            return self.round_wait(result.status, wait=1)
+            if (not result.is_fail  # fail是没有路径可以到达
+                    and self.ctx.screen_loader.current_screen_name is not None):
+                return self.round_wait(result.status, wait=1)
 
         mini_map = self.ctx.world_patrol_service.cut_mini_map(self.last_screenshot)
         if mini_map.play_mask_found:
