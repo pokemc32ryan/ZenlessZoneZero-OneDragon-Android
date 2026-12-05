@@ -42,7 +42,10 @@ class EmailApp(ZApplication):
         """Mac 邮件必须整次运行明确授权，不从整组或未确认的 GUI 启动。"""
         if False:
             return self.op_fail('Mac 邮件仅支持单项明确全部领取：GUI 勾选全部领取邮件附件，或 CLI --app email --claim-all')
-        return super().execute()
+        result = super().execute()
+        if not result.success and getattr(self.ctx, 'is_android_gamepad_mode', False):
+            BackToNormalWorld(self.ctx).execute()
+        return result
 
     @operation_node(name='选择邮件输入方式', is_start_node=True)
     def choose_input_mode(self) -> OperationRoundResult:

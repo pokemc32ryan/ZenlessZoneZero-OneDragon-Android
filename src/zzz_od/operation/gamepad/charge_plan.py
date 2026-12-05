@@ -159,6 +159,14 @@ class GamepadChargePlan(GamepadOperation):
         self._preset_back_sent: bool = False
         self._category_back_sent: bool = False
 
+    def execute(self):
+        from zzz_od.operation.back_to_normal_world import BackToNormalWorld
+
+        back_res = BackToNormalWorld(self.ctx).execute()
+        if not back_res.success:
+            return back_res
+        return super().execute()
+
     def handle_init(self) -> None:
         """新一次运行清除临时状态，保留用户计划中的已运行次数。"""
         self.current_plan = None

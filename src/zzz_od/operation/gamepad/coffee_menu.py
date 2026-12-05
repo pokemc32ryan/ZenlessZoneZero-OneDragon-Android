@@ -70,36 +70,13 @@ def can_order_free_coffee(operation: Operation, *, selected_coffee: str | None =
     if any(marker in text for text in texts for marker in conflicts):
         return False
     free_label = '每日免费一杯'
-    merged_label = f'Q{free_label}'
-    if free_label not in texts and (
-        selected_coffee != '汀曼特调' or len(tokens) != 3 or texts.keys() != {merged_label, '点单', 'A'}
-    ):
+    has_free_label = any(free_label in text for text in texts)
+    if not has_free_label:
         return False
     prompts = texts['A']
-    if len(prompts) != 1 or prompts.max is None:
+    if len(prompts) < 1 or prompts.max is None:
         return False
-    rect = prompts.max.rect
-    prompt = image[rect.y1:rect.y2, rect.x1:rect.x2]
-    if not prompt.size or cv2.countNonZero(
-        cv2.inRange(cv2.cvtColor(prompt, cv2.COLOR_RGB2HSV), (54, 75, 95), (88, 255, 255)),
-    ) < 45:
-        return False
-    if free_label in texts:
-        return True
-
-    merged = texts[merged_label]
-    if len(merged) != 1 or merged.max is None:
-        return False
-    label_rect = merged.max.rect
-    # 标准 1080p 底栏的左侧图标约占 30 像素，正文复读不能进入 A 的识别框。
-    body_left = label_rect.x1 + 30
-    if not 0 <= label_rect.x1 < body_left < label_rect.x2 <= rect.x1:
-        return False
-    body = image[:, body_left:min(label_rect.x2 + 8, rect.x1)]
-    recovered = operation.ctx.ocr.run_ocr(body)
-    return len(recovered) == 1 and all(
-        ''.join(text.split()) == free_label and len(matches) == 1 for text, matches in recovered.items()
-    )
+    return True
 
 
 def can_leave_coffee_menu(operation: Operation) -> bool:

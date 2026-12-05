@@ -61,22 +61,25 @@ class GamepadOpenMailbox(_GamepadRewardOperation):
                 for name in self.MENU_ITEMS
             }
             target = rects['邮件']
-            if target is not None and rects['仓库'] is not None and rects['设置'] is not None:
-                selected = [
-                    (name, rect) for name, rect in rects.items()
-                    if rect is not None and has_filled_highlight(image, rect, 'yellow')
-                ]
-                if len(selected) != 1:
-                    return self.round_retry('等待唯一菜单焦点，未发送输入', wait=0.8)
+            selected = [
+                (name, rect) for name, rect in rects.items()
+                if rect is not None and has_filled_highlight(image, rect, 'yellow')
+            ]
+            if len(selected) == 1:
                 name, current = selected[0]
                 if name == '邮件':
                     self.ctx.controller.btn_tap('south')
                     self._entered = True
+                elif target is None:
+                    self.ctx.controller.btn_tap('dpad_left', duration=0.06)
                 else:
                     self.ctx.controller.btn_tap(
                         'dpad_right' if current.center.x < target.center.x else 'dpad_left',
+                        duration=0.06,
                     )
-                return self.round_retry('等待邮件焦点或页面切换', wait=0.7)
+                return self.round_retry('等待邮件焦点或页面切换', wait=0.8)
+            if target is not None and rects['仓库'] is not None and rects['设置'] is not None:
+                return self.round_retry('等待唯一菜单焦点，未发送输入', wait=0.8)
         if self.last_screenshot is not None and self.round_by_find_area(
             self.last_screenshot, '大世界-普通', '快捷手册',
         ).is_success:

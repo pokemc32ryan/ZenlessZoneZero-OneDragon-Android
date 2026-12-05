@@ -131,6 +131,17 @@ class GamepadChargeTransport(GamepadOperation):
             return self.round_success()
         if current is not None:
             self.ctx.controller.btn_tap('dpad_down' if nav.CATEGORIES.index(current) < nav.CATEGORIES.index(self.category_name) else 'dpad_up')
+        else:
+            list_area = nav._read_area('快捷手册', '手柄-副本列表')
+            if list_area is not None and (
+                find_yellow_frames(list_area[0])
+                or any(
+                    text.replace(' ', '') == '前往' and has_filled_highlight(list_area[0], match.rect, 'yellow')
+                    for text, matches in list_area[1].items()
+                    for match in matches
+                )
+            ):
+                self.ctx.controller.btn_tap('east')
         return self.round_retry('等待副本分类高亮', wait=0.7)
 
     @node_from(from_name='选择副本分类')
@@ -201,7 +212,7 @@ class GamepadChargeTransport(GamepadOperation):
                 down = self._scan_down
             self.ctx.controller.btn_tap('dpad_down' if down else 'dpad_up')
             return self.round_retry('等待计划目标进入焦点', wait=0.7)
-        if not frames and not buttons and not self._entered:
+        if not frames and not buttons and (not self._entered or self.node_retry_times % 3 == 0):
             if nav._selected('手柄-分类列表', nav.CATEGORIES, 'blue') == self.category_name:
                 self.ctx.controller.btn_tap('south')
                 self._entered = True

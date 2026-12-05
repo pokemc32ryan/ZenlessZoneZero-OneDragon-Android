@@ -205,7 +205,7 @@ class GamepadResolveTrainingTarget(GamepadOperation):
                 self._unchanged = 0
             self.ctx.controller.btn_tap('dpad_down' if self._down else 'dpad_up')
             return self.round_retry('遍历尚未发现培养标记的列表', wait=0.8)
-        if not self._entered and not frames and not buttons and nav._selected('手柄-分类列表', nav.CATEGORIES, 'blue') == self.category_name:
+        if (not self._entered or self.node_retry_times % 3 == 0) and not frames and not buttons and nav._selected('手柄-分类列表', nav.CATEGORIES, 'blue') == self.category_name:
             self.ctx.controller.btn_tap('south')
             self._entered = True
         return self.round_retry('等待培养列表明确焦点', wait=0.8)

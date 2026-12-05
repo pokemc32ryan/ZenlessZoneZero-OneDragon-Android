@@ -85,6 +85,14 @@ class CoffeeApp(GamepadMenuDelayMixin, ZApplication):
         self._macos_list_drunk: bool = False
         self.turn_compensator: AngleTurnCompensator = AngleTurnCompensator(self.ctx.controller)
 
+    def execute(self):
+        result = super().execute()
+        if not result.success and getattr(self.ctx, 'is_android_gamepad_mode', False):
+            from zzz_od.operation.back_to_normal_world import BackToNormalWorld
+
+            BackToNormalWorld(self.ctx).execute()
+        return result
+
     def handle_init(self) -> None:
         """
         执行前的初始化 由子类实现

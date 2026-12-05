@@ -7,7 +7,13 @@ import java.io.FileOutputStream
 object AssetExtractor {
     fun ensureExtracted(context: Context): File {
         val workDir = File(context.filesDir, "onedragon")
-        val stamp = File(workDir, ".version_${BuildConfig.VERSION_CODE}")
+        val lastUpdate = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        } catch (_: Exception) {
+            0L
+        }
+        val stamp = File(workDir, ".extracted_${BuildConfig.VERSION_CODE}_$lastUpdate")
         if (stamp.exists()
             && File(workDir, "assets/game_data/platform/ios_gamepad").exists()
             && File(workDir, "assets/template/ios_gamepad").exists()
