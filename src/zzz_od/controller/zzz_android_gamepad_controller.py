@@ -460,13 +460,26 @@ class AndroidGamepadController(ZPcController):
 
     def btn_tap(self, key: str, duration: float = 0.10) -> None:
         norm = self._resolve_norm_key(key)
+        hold_ms = max(12, int(round(duration * 1000)))
         with self._gp_lock:
             self._apply_norm_key(norm, True)
-            self._flush_gp()
-        time.sleep(max(0.03, duration))
-        with self._gp_lock:
+            p_cmd = (
+                f'{self._buttons} {self._hatx} {self._haty} '
+                f'{self._lx} {self._ly} {self._rx} {self._ry} {self._lt} {self._rt}'
+            )
             self._apply_norm_key(norm, False)
-            self._flush_gp()
+            r_cmd = (
+                f'{self._buttons} {self._hatx} {self._haty} '
+                f'{self._lx} {self._ly} {self._rx} {self._ry} {self._lt} {self._rt}'
+            )
+        if hold_ms <= 500:
+            resp = self._send_cmd(f'GP_TAP {p_cmd} {hold_ms} {r_cmd}')
+            if resp.startswith('OK'):
+                return
+        # Fallback if device-service is older and lacks GP_TAP
+        self._send_cmd(f'GP {p_cmd}')
+        time.sleep(hold_ms / 1000.0)
+        self._send_cmd(f'GP {r_cmd}')
 
     def btn_press(self, key: str, press_time: float | None = None) -> None:
         norm = self._resolve_norm_key(key)
@@ -543,12 +556,10 @@ class AndroidGamepadController(ZPcController):
         if gamepad_key:
             if gamepad_key == 'compendium':
                 self.btn_press('xbox_lt')
-                time.sleep(0.45)
-                self.set_gamepad_stick('right', -1.0, 0.0)
-                time.sleep(0.25)
-                self.btn_release('xbox_lt')
+                time.sleep(0.12)
+                self.btn_tap('xbox_a', duration=0.04)
                 time.sleep(0.05)
-                self.set_gamepad_stick('right', 0.0, 0.0)
+                self.btn_release('xbox_lt')
                 return True
             keys = self.gamepad_action_keys.get(gamepad_key)
             if not keys:

@@ -74,7 +74,7 @@ class GamepadOpenMailbox(_GamepadRewardOperation):
                     cur_idx = self.MENU_ITEMS.index(name)
                     target_idx = self.MENU_ITEMS.index('邮件')
                     direction = 'dpad_right' if cur_idx < target_idx else 'dpad_left'
-                    self.ctx.controller.btn_tap(direction, duration=0.04)
+                    self.ctx.controller.btn_tap(direction, duration=0.016)
                 return self.round_retry('等待邮件焦点或页面切换', wait=0.9)
             if target is not None and rects['仓库'] is not None and rects['设置'] is not None:
                 return self.round_retry('等待唯一菜单焦点，未发送输入', wait=0.8)

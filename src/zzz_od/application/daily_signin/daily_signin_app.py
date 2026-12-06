@@ -54,14 +54,15 @@ class DailySignInApp(ZApplication):
                 from zzz_od.operation.gamepad.scratch_card import GamepadScratchCard
 
                 return self.round_by_op_result(GamepadScratchCard(self.ctx).execute())
-            from zzz_od.operation.gamepad.signin import GamepadDailySignIn
+            if sub_app_id == 'trigrams_collection':
+                from zzz_od.operation.gamepad.signin import GamepadDailySignIn
 
-            return self.round_by_op_result(
-                GamepadDailySignIn(
-                    self.ctx, sub_app_id,
-                    resume_from_reward=getattr(self.ctx, 'macos_resume_signin_reward', False),
-                ).execute()
-            )
+                return self.round_by_op_result(
+                    GamepadDailySignIn(
+                        self.ctx, sub_app_id,
+                        resume_from_reward=getattr(self.ctx, 'macos_resume_signin_reward', False),
+                    ).execute()
+                )
 
         app = self.ctx.run_context.get_application(
             app_id=sub_app_id,

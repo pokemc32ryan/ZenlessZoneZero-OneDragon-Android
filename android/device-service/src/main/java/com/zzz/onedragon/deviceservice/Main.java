@@ -104,9 +104,8 @@ public final class Main {
     private static long sLastFocusTouchMs = 0L;
 
     private static void ensureVirtualDisplayFocus() {
-        long now = SystemClock.uptimeMillis();
-        if (now - sLastFocusTouchMs < 400L) return;
-        sLastFocusTouchMs = now;
+        if (sLastFocusTouchMs != 0L) return;
+        sLastFocusTouchMs = SystemClock.uptimeMillis();
         try {
             injectTouchTap(2f, 2f, 2);
             Thread.sleep(25L);
@@ -518,6 +517,49 @@ public final class Main {
                     out.flush();
                 } else if (cmd.equals("GP_PING")) {
                     String resp = sGamepadReady ? "OK gamepad=1\n" : ("ERR " + sGamepadError + "\n");
+                    out.write(resp.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                } else if (cmd.startsWith("GP_TAP ")) {
+                    String[] parts = cmd.substring(7).trim().split("\\s+");
+                    String resp;
+                    if (!sGamepadReady) {
+                        resp = "ERR " + sGamepadError + "\n";
+                    } else if (parts.length >= 10) {
+                        try {
+                            int btns = Integer.parseInt(parts[0]);
+                            int hx = Integer.parseInt(parts[1]);
+                            int hy = Integer.parseInt(parts[2]);
+                            int lx = Integer.parseInt(parts[3]);
+                            int ly = Integer.parseInt(parts[4]);
+                            int rx = Integer.parseInt(parts[5]);
+                            int ry = Integer.parseInt(parts[6]);
+                            int lt = Integer.parseInt(parts[7]);
+                            int rt = Integer.parseInt(parts[8]);
+                            int ms = Math.max(1, Math.min(500, Integer.parseInt(parts[9])));
+                            int rBtns = parts.length >= 19 ? Integer.parseInt(parts[10]) : 0;
+                            int rHx = parts.length >= 19 ? Integer.parseInt(parts[11]) : 0;
+                            int rHy = parts.length >= 19 ? Integer.parseInt(parts[12]) : 0;
+                            int rLx = parts.length >= 19 ? Integer.parseInt(parts[13]) : 0;
+                            int rLy = parts.length >= 19 ? Integer.parseInt(parts[14]) : 0;
+                            int rRx = parts.length >= 19 ? Integer.parseInt(parts[15]) : 0;
+                            int rRy = parts.length >= 19 ? Integer.parseInt(parts[16]) : 0;
+                            int rLt = parts.length >= 19 ? Integer.parseInt(parts[17]) : 0;
+                            int rRt = parts.length >= 19 ? Integer.parseInt(parts[18]) : 0;
+                            if (sDisplayId > 0) {
+                                ensureVirtualDisplayFocus();
+                            }
+                            int rc = nativeGamepadSetState(btns, lx, ly, rx, ry, lt, rt, hx, hy);
+                            if (rc == 0) {
+                                Thread.sleep(ms);
+                                rc = nativeGamepadSetState(rBtns, rLx, rLy, rRx, rRy, rLt, rRt, rHx, rHy);
+                            }
+                            resp = rc == 0 ? "OK\n" : ("ERR gp rc=" + rc + "\n");
+                        } catch (Exception e) {
+                            resp = "ERR " + e.getMessage() + "\n";
+                        }
+                    } else {
+                        resp = "ERR invalid GP_TAP args\n";
+                    }
                     out.write(resp.getBytes(StandardCharsets.UTF_8));
                     out.flush();
                 } else if (cmd.startsWith("GP ")) {
