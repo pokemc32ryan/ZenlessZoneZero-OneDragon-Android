@@ -89,6 +89,36 @@ public final class Main {
     private static Object sInputManager = null;
     private static Method sInjectInputEvent = null;
     private static Method sSetDisplayId = null;
+    private static Object sWindowManager = null;
+    private static Method sGetTopFocusedDisplayId = null;
+    private static boolean sWmChecked = false;
+
+    private static int getTopFocusedDisplayId() {
+        try {
+            if (!sWmChecked) {
+                sWmChecked = true;
+                Class<?> smClass = Class.forName("android.os.ServiceManager");
+                Method getService = smClass.getDeclaredMethod("getService", String.class);
+                Object binder = getService.invoke(null, "window");
+                if (binder != null) {
+                    Class<?> stubClass = Class.forName("android.view.IWindowManager$Stub");
+                    Method asInterface = stubClass.getDeclaredMethod("asInterface", android.os.IBinder.class);
+                    sWindowManager = asInterface.invoke(null, binder);
+                    if (sWindowManager != null) {
+                        sGetTopFocusedDisplayId = sWindowManager.getClass().getMethod("getTopFocusedDisplayId");
+                    }
+                }
+            }
+            if (sWindowManager != null && sGetTopFocusedDisplayId != null) {
+                Object res = sGetTopFocusedDisplayId.invoke(sWindowManager);
+                if (res instanceof Integer) {
+                    return (Integer) res;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
 
     @SuppressLint("PrivateApi")
     private static void ensureInputInjector() throws Exception {
@@ -104,8 +134,12 @@ public final class Main {
     private static long sLastFocusTouchMs = 0L;
 
     private static void ensureVirtualDisplayFocus() {
-        if (sLastFocusTouchMs != 0L) return;
-        sLastFocusTouchMs = SystemClock.uptimeMillis();
+        if (sDisplayId > 0 && getTopFocusedDisplayId() == sDisplayId) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - sLastFocusTouchMs < 400L) return;
+        sLastFocusTouchMs = now;
         try {
             injectTouchTap(2f, 2f, 2);
             Thread.sleep(25L);
