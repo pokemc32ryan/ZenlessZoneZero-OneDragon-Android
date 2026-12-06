@@ -556,9 +556,9 @@ class AndroidGamepadController(ZPcController):
         if gamepad_key:
             if gamepad_key == 'compendium':
                 self.btn_press('xbox_lt')
-                time.sleep(0.12)
+                time.sleep(0.35)
                 self.btn_tap('xbox_a', duration=0.04)
-                time.sleep(0.05)
+                time.sleep(0.08)
                 self.btn_release('xbox_lt')
                 return True
             keys = self.gamepad_action_keys.get(gamepad_key)

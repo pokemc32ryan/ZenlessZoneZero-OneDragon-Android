@@ -134,7 +134,7 @@ class GamepadApproachShop(GamepadOperation):
             for x, y, w, h in (cv2.boundingRect(contour) for contour in contours)
         )
 
-    @operation_node(name='确认店员交互', is_start_node=True, node_max_retry_times=13)
+    @operation_node(name='确认店员交互', is_start_node=True, node_max_retry_times=22)
     def approach(self) -> OperationRoundResult:
         """每帧只执行一个动作，交互后交由原应用确认实际营业或点单页面。"""
         if self.last_screenshot is None:
@@ -148,10 +148,10 @@ class GamepadApproachShop(GamepadOperation):
             return self.round_retry('等待新的大世界画面', wait=0.5)
         target = self._target()
         if target is None:
-            if self._turns < 8:
+            if self._turns < 14:
                 self._turns += 1
                 self._last_action_frame = self.last_screenshot_time
-                self.ctx.controller.move_camera(0.35, 0, 0.12)
+                self.ctx.controller.move_camera(0.75, 0, 0.25)
                 return self.round_retry('转动视角寻找可见店员姓名', wait=0.55)
             return fail_shop_state(self, self.target, '未找到唯一可见的店员')
         image, label = target
@@ -165,7 +165,7 @@ class GamepadApproachShop(GamepadOperation):
         area = self.ctx.screen_loader.get_area('大世界', '手柄-附近互动目标')
         dx = area.rect.x1 + label.center.x - self.ctx.controller.standard_width / 2
         self._last_action_frame = self.last_screenshot_time
-        if abs(dx) > 115 and self._turns < 8:
+        if abs(dx) > 115 and self._turns < 14:
             self._turns += 1
             self.ctx.controller.move_camera(0.35 if dx > 0 else -0.35, 0, min(0.12, abs(dx) / 4500))
         elif abs(dx) <= 115 and self._steps < 4:

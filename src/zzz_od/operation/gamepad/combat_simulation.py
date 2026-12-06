@@ -365,13 +365,15 @@ class GamepadCombatSimulation(GamepadOperation):
         return self.round_success()
 
     @node_from(from_name='记录单次战斗')
-    @operation_node(name='处理手柄结算', node_max_retry_times=5, timeout_seconds=8)
+    @operation_node(name='处理手柄结算', node_max_retry_times=8, timeout_seconds=15, screenshot_before_round=False)
     def finish_result(self) -> OperationRoundResult:
         """确认结果后只发 B 完成；停止旧策略后才恢复菜单输入。"""
         if self._finish_sent:
             return self.round_success()
         if not self._result_visible():
-            return self.round_retry('等待结算完成按钮', wait=1)
+            self.screenshot()
+            if not self._result_visible():
+                return self.round_retry('等待结算完成按钮', wait=1)
         self._stop_battle()
         self.ctx.controller.resume_input()
         self.ctx.controller.btn_tap('east')

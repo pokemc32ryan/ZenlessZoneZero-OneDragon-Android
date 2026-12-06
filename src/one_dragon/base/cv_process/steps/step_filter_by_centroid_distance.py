@@ -52,16 +52,17 @@ class CvStepFilterByCentroidDistance(CvStep):
             context.analysis_results.append(f"有效轮廓数量不足2，无法过滤")
             return
 
-        # 构建K-D树
-        kdtree = KDTree(centroids)
+        # 构建K-D树（若无 scipy 则用 NumPy 距离矩阵回退）
+        if callable(KDTree) and KDTree is not object:
+            kdtree = KDTree(centroids)
+            neighbor_indices_list = kdtree.query_ball_point(centroids, max_distance)
+        else:
+            pts = np.asarray(centroids, dtype=np.float32)
+            dists = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=2)
+            neighbor_indices_list = [np.where(dists[i] <= max_distance)[0].tolist() for i in range(len(pts))]
 
-        # 查找每个点的邻居
         filtered_contours = []
         retained_indices = []
-
-        # 查询每个点在指定半径内的邻居索引列表（包含自身）
-        # query_ball_point返回的是一个列表的列表，每个子列表是对应点的邻居索引
-        neighbor_indices_list = kdtree.query_ball_point(centroids, max_distance)
 
         for i, neighbor_indices in enumerate(neighbor_indices_list):
             # 如果邻居数量>1，说明除了自身外还有其他邻居，不是孤立点
