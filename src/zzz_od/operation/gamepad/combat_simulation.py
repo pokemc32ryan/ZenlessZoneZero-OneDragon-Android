@@ -397,7 +397,7 @@ class GamepadCombatSimulation(GamepadOperation):
         if self.round_by_find_area(
             self.last_screenshot, '大世界-普通', '快捷手册'
         ).is_success:
-            return self.round_success('实战模拟室单次挑战完成，已返回大世界')
+            return self.round_success('实战模拟室单次挑战完成，已返回大世界', wait=0.8)
         if self._found('手柄-挑战等级') and self._found('手柄-下一步'):
             if not self._preset_back_sent:
                 self.ctx.controller.btn_tap('east')

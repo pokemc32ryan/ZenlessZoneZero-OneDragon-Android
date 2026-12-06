@@ -48,7 +48,7 @@ class GamepadChargeBackToWorld(GamepadOperation):
         if self.last_screenshot is None:
             return self.round_retry('等待截图', wait=1)
         if self.round_by_find_area(self.last_screenshot, '大世界-普通', '快捷手册').is_success:
-            return self.round_success('已返回大世界')
+            return self.round_success('已返回大世界', wait=0.8)
         if all(self.round_by_find_area(self.last_screenshot, '实战模拟室', name).is_success for name in ('手柄-出战', '手柄-预备编队')):
             if not self._deployment_back_sent:
                 self.ctx.controller.btn_tap('east')
