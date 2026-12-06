@@ -75,24 +75,39 @@ class HouHouBakeryApp(ZApplication):
             status = '领取成功' if self.claimed else '今日已领取'
             return self.round_success(status=status, wait=1)
 
+        is_gp = getattr(self.ctx, 'is_android_gamepad_mode', False)
+
         # 卡片揭示 -> 点击确定
         for confirm_word in ['确定', '确认']:
-            result = self.round_by_ocr_and_click(self.last_screenshot, confirm_word)
-            if result.is_success:
-                self.claimed = True
-                return self.round_wait(status=confirm_word, wait=1)
+            if is_gp:
+                result = self.round_by_ocr(self.last_screenshot, confirm_word)
+                if result.is_success:
+                    self.ctx.controller.btn_tap('south')
+                    self.claimed = True
+                    return self.round_wait(status=confirm_word, wait=1)
+            else:
+                result = self.round_by_ocr_and_click(self.last_screenshot, confirm_word)
+                if result.is_success:
+                    self.claimed = True
+                    return self.round_wait(status=confirm_word, wait=1)
 
         # 盲盒已居中 -> 点击屏幕中心开盒
         result = self.round_by_ocr(self.last_screenshot, '查看今天')
         if result.is_success:
-            center = Point(self.ctx.controller.standard_width // 2,
-                           self.ctx.controller.standard_height // 2)
-            self.ctx.controller.click(center)
+            if is_gp:
+                self.ctx.controller.btn_tap('south')
+            else:
+                center = Point(self.ctx.controller.standard_width // 2,
+                               self.ctx.controller.standard_height // 2)
+                self.ctx.controller.click(center)
             return self.round_wait(status='点击盲盒', wait=1)
 
         # 集卡机可领取 -> 点击盲盒格子
         result = self.round_by_ocr(self.last_screenshot, '每日可领取一次')
         if result.is_success:
+            if is_gp:
+                self.ctx.controller.btn_tap('south')
+                return self.round_wait(status='选择盲盒', wait=1)
             click_result = self.round_by_click_area('吼吼饼铺', '盲盒')
             if click_result.is_success:
                 return self.round_wait(status='选择盲盒', wait=1)

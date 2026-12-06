@@ -193,20 +193,8 @@ Java_com_zzz_onedragon_deviceservice_Main_nativeGamepadSetState(
     emit_event(g_uinput_fd, EV_ABS, ABS_RZ, clamp_int(rt, 0, 255));
     int hx = clamp_int(hatx, -1, 1);
     int hy = clamp_int(haty, -1, 1);
-    if (hx != g_last_hatx) {
-        if (g_last_hatx == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_LEFT, 0);
-        if (g_last_hatx == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_RIGHT, 0);
-        if (hx == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_LEFT, 1);
-        if (hx == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_RIGHT, 1);
-        g_last_hatx = hx;
-    }
-    if (hy != g_last_haty) {
-        if (g_last_haty == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_UP, 0);
-        if (g_last_haty == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_DOWN, 0);
-        if (hy == -1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_UP, 1);
-        if (hy == 1) emit_event(g_uinput_fd, EV_KEY, BTN_DPAD_DOWN, 1);
-        g_last_haty = hy;
-    }
+    g_last_hatx = hx;
+    g_last_haty = hy;
     emit_event(g_uinput_fd, EV_ABS, ABS_HAT0X, hx);
     emit_event(g_uinput_fd, EV_ABS, ABS_HAT0Y, hy);
     emit_event(g_uinput_fd, EV_SYN, SYN_REPORT, 0);
